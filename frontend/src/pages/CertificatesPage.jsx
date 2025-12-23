@@ -1,0 +1,3213 @@
+// src/pages/CertificatesPage.jsx
+import React, { useEffect, useMemo, useState, useRef, useContext } from 'react';
+import { SettingsContext } from "../App";
+import {
+  Box,
+  Paper,
+  Typography,
+  Grid,
+  TextField,
+  MenuItem,
+  Card,
+  Button,
+  Modal,
+  Divider,
+  TableContainer,
+  Table,
+  TableHead,
+  TableRow,
+  TableCell,
+
+} from '@mui/material';
+import api from '../api';
+import jsPDF from 'jspdf';
+import BagongPilipinas from "../assets/BagongPilipinas.png";
+import Barangay369 from "../assets/Barangay369.jpg";
+import LungsodngManila from "../assets/LungsodngManila.jpg";
+import html2canvas from "html2canvas";
+import PhoneIcon from "@mui/icons-material/Phone";
+import FacebookIcon from "@mui/icons-material/Facebook";
+import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
+import SmartphoneIcon from "@mui/icons-material/Smartphone";
+import API_BASE_URL from '../ApiConfig';
+import CloseIcon from "@mui/icons-material/Close";
+import IconButton from "@mui/material/IconButton";
+
+
+const API_ROOT = `${API_BASE_URL}`;
+
+
+const CERTIFICATE_TYPES = [
+  { value: 'indigency', label: 'Certificate of Indigency' },
+  { value: 'barangay_indigency', label: 'Barangay Certificate of Indigency' },
+  { value: 'indigency_minor', label: 'Certificate of Indigency' },
+  { value: 'indigency_legal_age', label: 'Certificate of Indigency' },
+  { value: 'residency', label: 'Barangay Certificate of Residency' },
+  { value: 'barangay_certificate', label: 'Barangay Certification' },
+  { value: 'business_permit', label: 'Business Permit' },
+
+  // 👇 Custom option
+  { value: 'custom', label: 'Other (Specify)' },
+];
+
+
+const CERTIFICATE_SUBTITLES = [
+  { value: 'ra_11261', label: '(First Time Jobseekers Assistance Act – RA 11261)' },
+  { value: 'ra_10968', label: 'Special Skills Training Program – RA 10968' },
+  { value: 'ra_11230', label: 'Employment Facilitation Program – RA 11230' },
+  { value: 'custom', label: 'Other (Specify)' },
+];
+
+const certificateOptions = [
+  { value: "ra_11261", label: "(First Time Jobseekers Assistance Act – RA 11261)" },
+  { value: "barangay_certificate", label: "Barangay Certification" },
+];
+
+const oathStatements = [
+  "That this is the first time that I will actively look for a job, and therefore requesting that a Barangay Certification be issued in my favor to avail the benefits of the law;",
+  "That I am aware that the benefits and privileges under the said law shall be valid only for one (1) year from the date that the Barangay Certification is issued;",
+  "That I can avail the benefits of the law only once;",
+  "That I understand that my personal information shall be included in the Roster/List of First Time Jobseekers and will not be used for any unlawful purpose;",
+  "That I will inform and/or report to the Barangay personally, through text or other means, or through my family/relatives once I get employed;",
+  "That I am not a beneficiary of the JobStart Program under R.A. No. 10869 and other laws that give similar exemptions for the documentary requirements exempted under R.A. No. 11261;",
+  "That if issued this requested Certification, I will not use the same in any fraudulent manner nor shall I sell nor help and/or assist in the fabrication of the said certification;",
+  "That this undertaking is made solely for the purpose of obtaining a Barangay Certification consistent with the objective of R.A. No. 11261 and not for any other purpose;",
+  "That I consent to the use of my personal information pursuant to the Data Privacy Act and other applicable laws, rules and regulations;",
+];
+
+
+const CertificatesPage = () => {
+  const { settings } = useContext(SettingsContext);
+  const previewRef = useRef(null);
+  const [residents, setResidents] = useState([]);
+  const [selectedResidentId, setSelectedResidentId] = useState('');
+  const [certType, setCertType] = useState('residency');
+  const [purpose, setPurpose] = useState('');
+  const [issueDate, setIssueDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  );
+  const [barangayName, setBarangayName] = useState('Barangay 369, Zone 37');
+  const [municipality, setMunicipality] = useState('District III, Sta Cruz');
+  const [province, setProvince] = useState('City of Manila');
+  const [captainName, setCaptainName] = useState('');
+  const [secretaryName, setSecretaryName] = useState('');
+  const [placeIssued, setPlaceIssued] = useState('Barangay Hall');
+  const [orNumber, setOrNumber] = useState('');
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState('');
+
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [capturedImage, setCapturedImage] = useState(null);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [loadingProfile, setProfileLoading] = useState(false);
+  const [businessName, setBusinessName] = useState("");
+  const [businessAddress, setBusinessAddress] = useState("");
+  const [businessNature, setBusinessNature] = useState("");
+  const [customCert, setCustomCert] = useState('');
+
+  const [subtitleType, setSubtitleType] = useState('');
+  const [customSubtitle, setCustomSubtitle] = useState('');
+
+  const [bornOn, setBornOn] = useState("");
+  const [minorAddress, setMinorAddress] = useState("");
+  const [parentsName, setParentsName] = useState("");
+  const [parentsVoterAddress, setParentsVoterAddress] = useState("");
+  const [schoolName, setSchoolName] = useState("");
+  const [selectedCertificate, setSelectedCertificate] = useState("");
+  const isBarangayCertificate = certType === "barangay_certificate";
+
+  const [residentAddress, setResidentAddress] = useState("");
+
+
+  const isRA11261 = selectedCertificate === "ra_11261";
+
+  const [oathAge, setOathAge] = useState("");
+  const [yearsInBarangay, setYearsInBarangay] = useState("");
+
+  const isMinorIndigency = certType === "indigency_minor";
+
+  const isCustom = certType === "custom";
+
+  const mainTitle = isCustom
+    ? customCert
+    : CERTIFICATE_TYPES.find(c => c.value === certType)?.label || "";
+
+  const isCustomSubtitle = subtitleType === 'custom';
+
+  const finalSubtitle = isCustomSubtitle
+    ? customSubtitle
+    : CERTIFICATE_SUBTITLES.find(s => s.value === subtitleType)?.label || '';
+
+
+
+  const isBarangayIndigency = certType === "barangay_indigency";
+  const isIndigency =
+    certType === "indigency" ||
+    certType === "indigency_minor" ||
+    certType === "indigency_legal_age";
+
+  useEffect(() => {
+    console.log("certType:", certType);
+  }, [certType]);
+
+
+  useEffect(() => {
+    if (certType === "barangay_certificate") {
+      setSubtitleType("ra_11261");
+      setCustomSubtitle("");
+    } else {
+      setSubtitleType("");
+      setCustomSubtitle("");
+    }
+  }, [certType]);
+
+  const page1Ref = useRef(null);
+
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+
+  const openCamera = async () => {
+    // 🔴 CAMERA REQUIRES HTTPS OR LOCALHOST
+    if (
+      window.location.protocol !== "https:" &&
+      window.location.hostname !== "localhost"
+    ) {
+      alert(
+        "Camera access requires HTTPS or localhost.\n\n" +
+        "Please access this site using:\n" +
+        "https://192.168.1.9:5173"
+      );
+      return;
+    }
+
+    setCameraOpen(true);
+    setCapturedImage(null);
+    setPreviewMode(false);
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "environment", // back camera if available
+        },
+        audio: false,
+      });
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+    } catch (err) {
+      console.error("Camera error:", err);
+
+      if (err.name === "NotAllowedError") {
+        alert("Camera permission denied. Please allow camera access.");
+      } else if (err.name === "NotFoundError") {
+        alert("No camera device found.");
+      } else {
+        alert("Unable to access camera.");
+      }
+    }
+  };
+
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+
+    canvas.width = 800;
+    canvas.height = 600;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const data = canvas.toDataURL("image/png");
+    setCapturedImage(data);
+
+    // Stop webcam
+    const stream = video.srcObject;
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+
+    setPreviewMode(true); // Activate preview mode
+  };
+
+  const stopCamera = () => {
+    if (videoRef.current?.srcObject) {
+      videoRef.current.srcObject.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
+    }
+  };
+
+
+  const retakePhoto = async () => {
+    setPreviewMode(false);
+    setCapturedImage(null);
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      alert("Unable to access camera");
+      console.error(err);
+    }
+  };
+
+  // ---- NEW: officials state comes BEFORE effects that use it
+  const [officials, setOfficials] = useState([]);
+
+  // Load residents
+  useEffect(() => {
+    const loadResidents = async () => {
+      try {
+        const res = await api.get('/residents');
+        setResidents(res.data || []);
+      } catch (err) {
+        console.error('Error loading residents', err);
+        setError('Failed to load residents.');
+      }
+    };
+    loadResidents();
+  }, []);
+  useEffect(() => {
+    const loadProfile = async () => {
+      try {
+        setProfileLoading(true);
+        const res = await api.get('/barangay-profile');
+        if (res.data) {
+          setBarangayName(res.data.barangay_name);
+          setMunicipality(res.data.municipality);
+          setProvince(res.data.province);
+          setPlaceIssued(res.data.place_issued || 'Barangay Hall');
+        }
+      } catch (err) {
+        console.error('Error loading barangay profile', err);
+        // optional: setError('Failed to load barangay profile.');
+      } finally {
+        setProfileLoading(false);
+      }
+    };
+    loadProfile();
+  }, []);
+
+  // Load officials
+  useEffect(() => {
+    const loadOfficials = async () => {
+      try {
+        const res = await api.get('/officials');
+        setOfficials(res.data || []);
+      } catch (err) {
+        console.error('Error loading officials for certificates', err);
+      }
+    };
+    loadOfficials();
+  }, []);
+
+  // When officials change, auto-set captain & secretary names
+  useEffect(() => {
+    if (!officials.length) return;
+
+    const captain =
+      officials.find(
+        (o) => o.is_captain || o.position === 'Punong Barangay'
+      ) || null;
+    const secretary =
+      officials.find(
+        (o) => o.is_secretary || o.position === 'Barangay Secretary'
+      ) || null;
+
+    if (captain) setCaptainName(captain.full_name);
+    if (secretary) setSecretaryName(secretary.full_name);
+  }, [officials]);
+
+  const selectedResident = useMemo(
+    () => residents.find((r) => String(r.id) === String(selectedResidentId)),
+    [residents, selectedResidentId]
+  );
+
+  const buildFullName = (r) => {
+    if (!r) return '';
+    const parts = [
+      r.first_name,
+      r.middle_name ? `${r.middle_name.charAt(0)}.` : '',
+      r.last_name,
+      r.suffix || '',
+    ].filter(Boolean);
+    return parts.join(' ');
+  };
+
+
+  // Captain official object
+  const captainOfficial = useMemo(() => {
+    return officials.find(
+      (o) => o.is_captain || o.position === "Punong Barangay"
+    ) || null;
+  }, [officials]);
+
+  // Secretary official object
+  const secretaryOfficial = useMemo(() => {
+    return officials.find(
+      (o) => o.is_secretary || o.position === "Barangay Secretary"
+    ) || null;
+  }, [officials]);
+
+  // Build signature URLs
+  const captainSignatureUrl = captainOfficial?.signature_path
+    ? `${API_ROOT}${captainOfficial.signature_path.startsWith("/") ? "" : "/"}${captainOfficial.signature_path}`
+    : null;
+
+  const secretarySignatureUrl = secretaryOfficial?.signature_path
+    ? `${API_ROOT}${secretaryOfficial.signature_path.startsWith("/") ? "" : "/"}${secretaryOfficial.signature_path}`
+    : null;
+
+
+
+  // Build safe image URL
+  const captainProfileUrl = captainOfficial?.profile_img
+    ? captainOfficial.profile_img.startsWith("http")
+      ? captainOfficial.profile_img
+      : `${API_ROOT}${captainOfficial.profile_img.startsWith("/") ? "" : "/"}${captainOfficial.profile_img}`
+    : null;
+
+
+  const handleGeneratePdf = async () => {
+    if (!selectedResident) {
+      setError("Please select a resident.");
+      return;
+    }
+
+    // Collect all pages you want in the PDF
+    const pages = document.querySelectorAll(".print-page");
+
+    const pdf = new jsPDF("p", "mm", "a4");
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = pdf.internal.pageSize.getHeight();
+
+    for (let i = 0; i < pages.length; i++) {
+      const element = pages[i];
+
+      // Temporarily remove borders/shadows
+      const originalBorder = element.style.border;
+      const originalShadow = element.style.boxShadow;
+      element.style.border = "none";
+      element.style.boxShadow = "none";
+
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+      });
+
+      // Restore borders/shadows
+      element.style.border = originalBorder;
+      element.style.boxShadow = originalShadow;
+
+      const imgData = canvas.toDataURL("image/png");
+      const imgProps = pdf.getImageProperties(imgData);
+
+      // Calculate height based on PDF width
+      const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+      // Add new page if not the first
+      if (i > 0) pdf.addPage();
+
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, imgHeight);
+    }
+
+    pdf.save("barangay_certificate.pdf");
+  };
+
+
+  useEffect(() => {
+    if (selectedResident) {
+      setResidentAddress(selectedResident.address || "");
+    } else {
+      setResidentAddress("");
+    }
+  }, [selectedResident]);
+
+
+
+
+  const cameraModal = (
+    <Modal
+      open={cameraOpen}
+      onClose={() => {
+        stopCamera();
+        setCameraOpen(false);
+      }}
+    >
+      <Box
+        sx={{
+          position: "absolute",
+          top: "50%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          bgcolor: "white",
+          p: 3,
+          borderRadius: 2,
+          boxShadow: 24,
+          width: 650,
+          textAlign: "center",
+        }}
+      >
+        <IconButton
+          onClick={() => {
+            stopCamera();
+            setCameraOpen(false);
+          }}
+          sx={{
+            position: "absolute",
+            top: 12,
+            right: 12,
+            width: 40,
+            height: 40,
+            borderRadius: "50%", // ✅ circle
+            backgroundColor: "#000000",
+            color: "white",
+            "&:hover": {
+              backgroundColor: "#000000",
+            },
+          }}
+        >
+          <CloseIcon />
+        </IconButton>
+        <Typography variant="h6" sx={{ mb: 2 }}>
+          {previewMode ? "Captured Photo" : "Camera Preview"}
+        </Typography>
+
+        {/* If NOT yet captured → show video */}
+        {!previewMode && (
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            style={{
+              width: "100%",
+              borderRadius: "10px",
+              backgroundColor: "black",
+            }}
+          />
+
+        )}
+
+        {/* If already captured → show captured image */}
+        {previewMode && capturedImage && (
+          <img
+            src={capturedImage}
+            alt="Captured"
+            style={{
+              width: "100%",
+              borderRadius: "10px",
+            }}
+          />
+        )}
+
+        <canvas ref={canvasRef} style={{ display: "none" }}></canvas>
+
+        {/* Buttons */}
+        <Box sx={{ mt: 2, display: "flex", justifyContent: "center", gap: 2 }}>
+          {!previewMode ? (
+            <Button variant="contained" onClick={capturePhoto}>
+              Capture Photo
+            </Button>
+          ) : (
+            <>
+              <Button variant="outlined" sx={{ backgroundColor: "#800000", color: "white" }} onClick={retakePhoto}>
+                Retake Photo
+              </Button>
+
+              <Button
+                variant="contained"
+                onClick={() => {
+                  setPreviewMode(false);
+                  setCameraOpen(false);
+                }}
+              >
+                Use Photo
+              </Button>
+            </>
+          )}
+        </Box>
+      </Box>
+    </Modal>
+  );
+
+
+  return (
+
+
+
+
+    <Box sx={{ height: "calc(200vh - 150px)", overflowY: "auto" }}>
+      {/* PAGE TITLE */}
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
+          BARANGAY CERTIFICATE
+        </Typography>
+      </Box>
+
+
+      <style>
+        {`
+    /* Screen: show normal UI, hide the print-only sheet */
+    @media screen {
+      .print-only {
+        display: none !important;
+      }
+    }
+
+   @media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-only, .print-only * {
+    visibility: visible !important;
+  }
+
+  /* REMOVE fixed positioning */
+  .print-only {
+    position: static !important; /* or just remove the position line */
+    left: auto !important;
+    top: auto !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .print-page {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+
+
+    /* Print: hide everything, then show only .print-only */
+    @media print {
+      /* hide everything first */
+      body * {
+        visibility: hidden !important;
+      }
+
+      /* make the print-only block and its children visible */
+      .print-only, .print-only * {
+        visibility: visible !important;
+      }
+
+      /* place the print-only block at the top/left and full width */
+      .print-only {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        /* ensure background prints white */
+        background: white !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      /* hide any UI elements you explicitly want removed (buttons, nav, etc.) */
+      .hide-on-print {
+        display: none !important;
+      }
+
+      /* optional: remove default browser margins (use with care) */
+      @page {
+        margin: 10mm;
+      }
+    }
+  `}
+      </style>
+
+      <hr style={{ border: "1px solid #ccc", width: "100%" }} />
+      {cameraModal}
+
+
+      {/* LEFT COLUMN */}
+      <Grid item xs={12} md={6}>
+        <TableContainer
+          component={Paper}
+          sx={{
+            width: "99%",
+
+            border: "1px solid #ddd",
+          }}
+        >
+          <Table>
+            <TableHead
+              sx={{
+                backgroundColor: settings?.header_color || "#1976d2",
+
+              }}
+            >
+              <TableRow>
+                <TableCell
+                  sx={{
+                    color: "white",
+                    textAlign: "center",
+                    fontWeight: "bold",
+                    fontSize: "18px",
+                    marginLeft: "-50px",
+                    border: "3px solid black"
+                  }}
+                >
+                  Resident & Certificate Details
+                </TableCell>
+              </TableRow>
+            </TableHead>
+          </Table>
+        </TableContainer>
+        <Card sx={{ p: 3, mb: 3, mt: -.5, border: "2px solid black", width: "99%" }} elevation={3}>
+
+
+          <Grid container spacing={2}>
+
+            <Grid item xs={12}>
+              <TextField
+                select
+                sx={{ width: "223px" }}
+                label="Certificate Type"
+                value={certType}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setCertType(value);
+
+                  if (value === "barangay_certificate") {
+                    // 🔒 Auto-assign RA 11261
+                    setSubtitleType("ra_11261");
+                    setCustomSubtitle("");
+                  } else {
+                    // reset subtitle for other certs
+                    setSubtitleType("");
+                    setCustomSubtitle("");
+                  }
+
+                  if (value !== "custom") {
+                    setCustomCert("");
+                  }
+                }}
+
+                fullWidth
+              >
+                {CERTIFICATE_TYPES.map((c) => (
+                  <MenuItem key={c.value} value={c.value}>
+                    {c.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+
+            <Grid item xs={12}>
+              <TextField
+                select
+                label="Resident"
+                value={selectedResidentId}
+                onChange={(e) => setSelectedResidentId(e.target.value)}
+                fullWidth
+                required
+                sx={{ width: "223px" }}
+              >
+                {residents.map((r) => (
+                  <MenuItem key={r.id} value={r.id}>
+                    {r.last_name}, {r.first_name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+
+            <Grid item xs={12}>
+              <TextField
+                label="Address"
+                value={residentAddress}
+                sx={{ width: "223px" }}
+                onChange={(e) => setResidentAddress(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+
+
+            {certType === 'custom' && (
+              <>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Specify Certificate (Main Title)"
+                    placeholder="e.g. First Time Jobseekers Assistance"
+                    value={customCert}
+                    onChange={(e) => setCustomCert(e.target.value)}
+                    size="small"
+                    required
+                    sx={{
+                      width: "223px",
+
+                      "& .MuiInputBase-root": {
+                        height: "57px",
+                        display: "flex",
+                        alignItems: "center",
+                      },
+
+                      "& .MuiInputBase-input": {
+                        padding: "0 14px",
+                        height: "100%",
+                        boxSizing: "border-box",
+                      },
+
+                      "& .MuiInputLabel-root": {
+                        top: "50%",
+                        transform: "translate(14px, -50%) scale(1)",
+                      },
+
+                      "& .MuiInputLabel-shrink": {
+                        top: 0,
+                        transform: "translate(14px, -6px) scale(0.75)",
+                      },
+                    }}
+                  />
+
+                </Grid>
+
+                {isCustomSubtitle && (
+                  <Grid item xs={12}>
+                    <TextField
+                      label="Specify Subtitle"
+                      placeholder="e.g. First Time Jobseekers Assistance Act – RA 11261"
+                      value={customSubtitle}
+                      onChange={(e) => setCustomSubtitle(e.target.value)}
+                      size="small"
+                      sx={{
+                        width: "223px",
+                        "& .MuiInputBase-root": {
+                          height: "57px",
+                          display: "flex",
+                          alignItems: "center",
+                        },
+                        "& .MuiInputBase-input": {
+                          padding: "0 14px",
+                          height: "100%",
+                        },
+                      }}
+                    />
+                  </Grid>
+                )}
+
+
+              </>
+            )}
+
+            {isBarangayCertificate && (
+
+              <Box sx={{ display: "flex", gap: 2 }}>
+                <TextField
+                  label="Age"
+                  type="number"
+                  sx={{ width: "223px" }}
+                  value={oathAge}
+                  onChange={(e) => setOathAge(e.target.value)}
+                  fullWidth
+                  inputProps={{ min: 1 }}
+                />
+
+                <TextField
+                  label="Years of Residency in Barangay"
+                  type="number"
+                  value={yearsInBarangay}
+                  sx={{ width: "223px" }}
+                  onChange={(e) => setYearsInBarangay(e.target.value)}
+                  fullWidth
+                  inputProps={{ min: 0 }}
+                />
+              </Box>
+            )}
+
+            <Grid item xs={12}>
+              <TextField
+                label="Purpose"
+                placeholder="e.g., employment, scholarship, school requirement"
+                value={purpose}
+                onChange={(e) => setPurpose(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Issue Date"
+                type="date"
+                sx={{ width: "223px" }}
+                value={issueDate}
+                onChange={(e) => setIssueDate(e.target.value)}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+
+            {/* <Grid item xs={12} md={6}>
+              <TextField
+                label="Place of Issuance"
+                value={placeIssued}
+                onChange={(e) => setPlaceIssued(e.target.value)}
+                fullWidth
+              />
+            </Grid> */}
+
+            {isMinorIndigency && (
+              <>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Born On"
+                    placeholder="e.g. January 15, 2010"
+                    value={bornOn}
+                    onChange={(e) => setBornOn(e.target.value)}
+                    fullWidth
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    label="Residing At"
+                    placeholder={selectedResident?.address || "Complete Address"}
+                    value={minorAddress}
+                    onChange={(e) => setMinorAddress(e.target.value)}
+                    fullWidth
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    label="Parent/s Name"
+                    placeholder="e.g. Juan Dela Cruz & Maria Dela Cruz"
+                    value={parentsName}
+                    onChange={(e) => setParentsName(e.target.value)}
+                    fullWidth
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    label="Registered Voter Of"
+                    placeholder={selectedResident?.address || "Barangay Address"}
+                    value={parentsVoterAddress}
+                    onChange={(e) => setParentsVoterAddress(e.target.value)}
+                    fullWidth
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    label="Catholic Institution / School"
+                    placeholder="e.g. Espiritu Santo Parochial School"
+                    value={schoolName}
+                    onChange={(e) => setSchoolName(e.target.value)}
+                    fullWidth
+                  />
+                </Grid>
+              </>
+            )}
+
+
+            {/* <Grid item xs={12} md={4}>
+                  <TextField
+                    label="OR Number"
+                    value={orNumber}
+                    onChange={(e) => setOrNumber(e.target.value)}
+                    fullWidth
+                  />
+                </Grid>
+
+                <Grid item xs={12} md={4}>
+                  <TextField
+                    label="Amount (₱)"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    fullWidth
+                  />
+                </Grid> */}
+
+            <Grid item xs={12} md={4}>
+              {/* Laptop Camera */}
+              <Button
+                variant="contained"
+                fullWidth
+                startIcon={<PhotoCameraIcon />}
+                sx={{ height: "56px", width: "223px", mr: 1 }}
+                onClick={openCamera}
+              >
+                Take Photo (Laptop)
+              </Button>
+
+              {/* Phone Camera */}
+              <Button
+                variant="contained"
+                fullWidth
+                startIcon={<SmartphoneIcon />}
+                sx={{ height: "56px", width: "223px" }}
+                component="label"
+              >
+                Take Photo (Phone)
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      setCapturedImage(reader.result);
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </Button>
+            </Grid>
+
+          </Grid>
+        </Card>
+
+        <TableContainer
+          component={Paper}
+          sx={{
+            width: "99%",
+
+            border: "1px solid #ddd",
+          }}
+        >
+          <Table>
+            <TableHead
+              sx={{
+                backgroundColor: settings?.header_color || "#1976d2",
+
+              }}
+            >
+              <TableRow>
+                <TableCell
+                  sx={{
+                    color: "white",
+                    textAlign: "center",
+                    fontWeight: "bold",
+                    fontSize: "18px",
+                    marginLeft: "-50px",
+                    border: "3px solid black"
+                  }}
+                >
+                  Barangay Header & Officials
+                </TableCell>
+              </TableRow>
+            </TableHead>
+          </Table>
+        </TableContainer>
+        <Card sx={{ p: 3, border: "2px solid black", width: "99%", mt: -.5 }} elevation={3}>
+
+
+
+          <Grid container spacing={2}>
+            <Grid item xs={12}>
+              <TextField
+                label="Barangay Name"
+                value={barangayName}
+                onChange={(e) => setBarangayName(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Municipality / City"
+                value={municipality}
+                onChange={(e) => setMunicipality(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Province"
+                value={province}
+                onChange={(e) => setProvince(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Punong Barangay"
+                value={captainName}
+                onChange={(e) => setCaptainName(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} md={6}>
+              <TextField
+                label="Barangay Secretary"
+                value={secretaryName}
+                onChange={(e) => setSecretaryName(e.target.value)}
+                fullWidth
+              />
+            </Grid>
+
+            {certType === "business_permit" && (
+              <>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Business Name"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    fullWidth
+                    required
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    label="Business Address"
+                    value={businessAddress}
+                    onChange={(e) => setBusinessAddress(e.target.value)}
+                    fullWidth
+                    required
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    label="Nature of Business"
+                    placeholder="e.g. Laundry Shop Business"
+                    value={businessNature}
+                    onChange={(e) => setBusinessNature(e.target.value)}
+                    fullWidth
+                    required
+                  />
+                </Grid>
+              </>
+            )}
+
+
+          </Grid>
+          <Button
+            variant="contained"
+            fullWidth
+            sx={{ mt: 3, py: 1.5, width: "250px" }}
+            onClick={handleGeneratePdf}
+          >
+            Generate PDF
+          </Button>
+
+          <Button
+            variant="contained"
+            className="hide-on-print"
+            onClick={() => window.print()}
+            sx={{ mt: 3, py: 1.5, width: "250px", ml: 2 }}
+          >
+            Print Certificate Form
+          </Button>
+
+        </Card>
+      </Grid>
+
+
+
+      {
+        error && (
+          <Typography color="error" variant="body2" sx={{ mt: 2 }}>
+            {error}
+          </Typography>
+        )
+      }
+
+
+
+      {/* Right side: preview */}
+      < Grid item xs={12} md={6} >
+        {!isBarangayCertificate && (
+          <Paper
+            ref={previewRef}
+            className="hide-border-on-print"
+            sx={{
+              p: 3,
+              minHeight: 400,
+              maxWidth: "1200px",
+              ml: 25,
+              mt: 5,
+              border: "2px solid black", // screen only
+            }}
+            elevation={2}
+          >
+            {/* content */}
+
+
+            {/* ---- HEADER LOGOS ---- */}
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "150px",
+              }}
+            >
+              {settings.logo_url && (
+                <img
+                  src={`${API_ROOT}${settings.logo_url}`}
+                  alt="Barangay Logo"
+                  style={{
+                    width: 170,
+                    height: 160,
+                    marginBottom: "-250px",
+                    marginLeft: "50px",
+                  }}
+                />
+              )}
+
+              <img
+                src={LungsodngManila}
+                alt="Manila Seal"
+                style={{ width: 140, height: 140, marginBottom: "-140px" }}
+              />
+
+              <img
+                src={BagongPilipinas}
+                alt="Bagong Pilipinas"
+                style={{
+                  width: 170,
+                  height: 160,
+                  marginBottom: "-250px",
+                  marginRight: "50px",
+                }}
+              />
+            </Box>
+
+
+            {/* ---- TEXT HEADER ---- */}
+            <Typography align="center" sx={{
+              fontSize: "32px",
+              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+            }}>
+              Republika ng Pilipinas
+            </Typography>
+
+            <Typography align="center" sx={{
+              fontSize: "32px",
+              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+            }}>
+              Lungsod ng Maynila
+            </Typography>
+
+            <Typography align="center" sx={{
+              fontSize: "32px",
+              fontFamily: "Bernard MT", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
+            }}>
+              BARANGAY 369, ZONE 37, DISTRICT III
+            </Typography>
+
+            <Typography align="center" sx={{ fontSize: "18px", mt: -1, fontFamily: "Times New Roman" }}>
+              Email address: <span style={{ color: "blue" }}><u>barangay369zone37@gmail.com</u></span>
+            </Typography>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                py: 1,
+
+                fontFamily: "Arial",
+              }}
+            >
+              {/* Phone */}
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -1, }}>
+                <PhoneIcon sx={{ color: "#1b3a8a", fontSize: 28 }} />
+                <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+                  (02) 87318622
+                </Typography>
+              </Box>
+
+              {/* Facebook */}
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -2, }}>
+                <FacebookIcon sx={{ color: "#1877F2", fontSize: 28 }} />
+                <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+                  Brgy Threesixnine
+                </Typography>
+              </Box>
+            </Box>
+
+            {/* ---- BLUE BAR ---- */}
+            <Box
+              sx={{
+                backgroundColor: "#1b3a8a",
+                color: "white",
+                height: "35px",
+                width: "92%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                ml: 5.5,
+                fontFamily: "Cambria",
+                fontSize: "22px",
+                fontWeight: "bold",
+              }}
+            >
+              OFFICE OF THE BARANGAY CHAIRMAN
+            </Box>
+
+
+            <Box
+              sx={{
+                position: "relative",
+                p: 2,
+              }}
+            >
+              {settings.logo_url && (
+                <Box
+                  component="img"
+                  src={`${API_ROOT}${settings.logo_url}`}
+                  alt="Barangay Watermark"
+                  sx={{
+                    position: "absolute",
+                    top: "50%",
+                    left: "50%",
+                    width: "80%",
+                    height: "90%",
+                    opacity: 0.15,
+                    transform: "translate(-50%, -50%)",
+                    zIndex: 0,
+                  }}
+                />
+              )}
+
+              <Box sx={{ position: "relative", zIndex: 10, display: "flex" }}>
+                {/* LEFT SIDE PANEL */}
+                <Box
+                  sx={{
+                    width: "30%",
+                    border: "3px solid #ADD8E6", // light blue
+                    ml: 3.5,
+                    p: 2,
+                    mr: 1,
+                    mt: 1,
+                    backgroundColor: "transparent",
+                    fontFamily: "Arial",
+                    fontWeight: "bold"
+
+                  }}
+                >
+                  <Typography
+                    sx={{ textAlign: "center", fontWeight: "bold", color: "red", mb: 5, fontFamily: "Cooper Black", fontSize: "24px" }}
+                  >
+                    SANGGUNIANG <br />BARANGAY
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontWeight: "bold",
+                      color: "#003366",
+                      fontSize: "16px",
+                      textAlign: "center",
+                      textDecoration: "underline",
+                    }}
+                  >
+                    {officials.find(o => o.is_captain)?.full_name || ""}
+                  </Typography>
+
+                  <Typography sx={{ fontSize: '15px', textTransform: "uppercase", textDecoration: "underline", fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                    {captainName}
+                  </Typography>
+                  <Typography
+                    sx={{ fontWeight: "bold", color: "red", mb: 2, textAlign: "center", fontFamily: "Times new roman", fontSize: "16px" }}
+                  >
+                    PUNONG BARANGAY
+                  </Typography>
+                  <Box sx={{ display: "flex", justifyContent: "center" }}>
+                    <Box
+                      sx={{
+                        border: "8px solid black",
+                        p: "3px",
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          width: 200,
+                          height: 250,
+                          border: "5px solid black",
+                          overflow: "hidden",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: "transparent",
+                        }}
+                      >
+                        {captainProfileUrl ? (
+                          <img
+                            src={captainProfileUrl}
+                            alt="Captain Profile"
+                            style={{
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                            }}
+                          />
+                        ) : (
+                          <Typography variant="caption" color="gray">
+                            No Profile
+                          </Typography>
+                        )}
+                      </Box>
+                    </Box>
+                  </Box>
+
+
+
+                  {/* Sangguniang Barangay Title */}
+                  {/* Chairman Section */}
+
+
+
+                  <Typography sx={{ fontWeight: "bold", color: "red", mt: 2, mb: 1, textAlign: "center", fontFamily: "Times new roman" }}>
+                    BARANGAY KAGAWAD
+                  </Typography>
+
+                  {officials
+                    .filter(o => o.position === 'Barangay Kagawad')
+                    .map(o => (
+                      <Typography key={o.id} sx={{
+                        fontSize: '16px', mb: 1, textTransform: "uppercase", fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center",
+                      }}>
+                        {o.full_name}
+                      </Typography>
+                    ))}
+
+
+
+                  {officials
+                    .filter(o => o.position === 'Sangguniang Kabataan Chairperson')
+                    .map(o => (
+                      <Typography key={o.id} sx={{ mt: 4, textDecoration: "underline", fontSize: '16px', fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                        {o.full_name}
+                      </Typography>
+                    ))}
+                  <Typography sx={{ fontWeight: "bold", fontSize: '16px', color: "red", textAlign: "center", fontFamily: "Times new roman", mb: 3 }}>
+                    SK CHAIRMAN
+                  </Typography>
+
+
+                  <Typography sx={{ mt: 1, textDecoration: "underline", fontSize: '16px', fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                    {officials.find(o => o.is_secretary)?.full_name || 'SECRETARY NAME'}
+                  </Typography>
+
+                  <Typography sx={{ fontWeight: "bold", fontSize: '16px', color: "red", textAlign: "center", fontFamily: "Times new roman", mb: 3 }}>
+                    SECRETARY
+                  </Typography>
+
+
+                  {/* Barangay Kagawad */}
+
+
+
+                  {/* Treasurer */}
+
+                  {officials
+                    .filter(o => o.position === 'Barangay Treasurer')
+                    .map(o => (
+                      <Typography sx={{ mt: 1, textDecoration: "underline", fontSize: '16px', fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                        {o.full_name}
+                      </Typography>
+                    ))}
+                  <Typography sx={{ fontWeight: "bold", fontSize: '16px', color: "red", textAlign: "center", fontFamily: "Times new roman", mb: 3 }}>
+                    TREASURER
+                  </Typography>
+                </Box>
+
+                {/* RIGHT SIDE CONTENT (Certificate Body) */}
+                <Box sx={{ width: "72%", pr: 2, mr: 4, }}>
+
+                  {/* MAIN TITLE */}
+                  {/* MAIN TITLE (CUSTOMIZABLE) */}
+                  <Typography
+                    align="center"
+                    sx={{
+                      fontWeight: "bold",
+                      fontSize: "36px",
+                      color: "navy",
+                      letterSpacing: "3px",
+                      mt: 1,
+                      fontFamily: "Stencil",
+                    }}
+                  >
+                    {mainTitle.toUpperCase()}
+                  </Typography>
+
+                  {/* SUBTITLE (OPTIONAL) */}
+                  {finalSubtitle && (
+                    <Typography
+                      align="center"
+                      sx={{
+                        fontSize: "20px",
+                        fontStyle: "italic",
+                        mt: "-4px",
+                        color: "#000",
+                        fontFamily: "Times New Roman",
+                      }}
+                    >
+                      {finalSubtitle}
+                    </Typography>
+                  )}
+
+
+                  <Box
+                    sx={{
+                      mt: 2,
+                      fontSize: "19px",
+                      fontFamily: "Times New Roman",
+                      lineHeight: 1.7,
+                      marginLeft: 6,
+                    }}
+                  >
+                    {certType === "business_permit" ? (
+                      <>
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                            marginBottom: "16px",
+                          }}
+                        >
+                          This is to certify that the undersigned hereby approved the herein
+                          application of the owner,
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{buildFullName(selectedResident)?.toUpperCase()}
+                          </span>
+                          , for a Barangay Business Permit to operate a{" "}
+                          <span>{businessNature || ""}</span> of
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "center",
+                            fontWeight: "bold",
+                            fontSize: "20px",
+                            fontFamily: "Times New Roman",
+                            textDecoration: "underline",
+                            margin: "4px 0",
+                          }}
+                        >
+                          {businessName || ""}
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "center",
+                            fontSize: "18px",
+                            fontFamily: "Times New Roman",
+                            fontStyle: "italic",
+                            margin: "2px 0",
+                          }}
+                        >
+                          (Business Name)
+                        </p>
+
+                        <p style={{ textAlign: "center", margin: "6px 0" }}>located at</p>
+
+                        <p
+                          style={{
+                            textAlign: "center",
+                            fontWeight: "bold",
+                            fontSize: "20px",
+                            fontFamily: "Times New Roman",
+                            textDecoration: "underline",
+                            margin: "4px 0",
+                          }}
+                        >
+                          {businessAddress || ""}
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "center",
+                            fontStyle: "italic",
+                            fontSize: "18px",
+                            fontFamily: "Times New Roman",
+                            margin: "2px 0",
+                          }}
+                        >
+                          (Business Address)
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                            marginTop: "16px",
+                          }}
+                        >
+                          This certifies that the applicant pledges to abide with laws, rules
+                          and regulations regarding the said activity and the same is not
+                          puissance to public order and safety.
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            marginBottom: "16px",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                          }}
+                        >
+                          The aforementioned person requested this certification in
+                          order to fulfill his/her need for
+                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                            {" "}{purpose || ""}
+                          </span>.
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            marginBottom: "16px",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                          }}
+                        >
+                          Issued this
+                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                            {" "}
+                            {(() => {
+                              const d = new Date(issueDate);
+                              const day = d.getDate();
+                              const ordinal =
+                                day % 10 === 1 && day !== 11
+                                  ? "st"
+                                  : day % 10 === 2 && day !== 12
+                                    ? "nd"
+                                    : day % 10 === 3 && day !== 13
+                                      ? "rd"
+                                      : "th";
+                              const month = d.toLocaleString("en-US", { month: "long" });
+                              const year = d.getFullYear();
+                              return (
+                                <>
+                                  {day}
+                                  <sup
+                                    style={{
+                                      fontSize: "0.6em",
+                                      verticalAlign: "super",
+                                      marginLeft: "1px",
+                                    }}
+                                  >
+                                    {ordinal}
+                                  </sup>{" "}
+                                  day of {month}, {year}
+                                </>
+                              );
+                            })()}
+                          </span>{" "}
+                          at Barangay {barangayName}, {municipality}, {province}.
+                        </p>
+                      </>
+                    ) : isBarangayCertificate ? (
+                      <Box
+                        ref={previewRef}
+                        sx={{ width: "72%", pr: 2, mr: 4 }}>
+                        {/* MAIN TITLE */}
+                        <Typography
+                          align="center"
+                          sx={{
+                            fontWeight: "bold",
+                            fontSize: "36px",
+                            color: "navy",
+                            letterSpacing: "3px",
+                            mt: 1,
+                            fontFamily: "Stencil",
+                          }}
+                        >
+                          BARANGAY CERTIFICATION
+                        </Typography>
+
+                        {/* SUBTITLE */}
+                        <Typography
+                          align="center"
+                          sx={{
+                            fontSize: "16px",
+                            fontStyle: "italic",
+                            mt: "-4px",
+                            color: "#000",
+                            fontFamily: "Times New Roman",
+                          }}
+                        >
+                          (First Time Jobseekers Assistance Act – RA 11261)
+                        </Typography>
+
+                        {/* BODY TEXT */}
+                        <Box
+                          sx={{
+                            mt: 2,
+                            fontSize: "19px",
+                            fontFamily: "Times New Roman",
+                            lineHeight: 1.7,
+                            marginLeft: 6,
+                          }}
+                        >
+                          <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                            This is to certify that <b>{buildFullName(selectedResident)?.toUpperCase()}</b>,
+                            a resident of  <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                              {" "}{selectedResident?.address}
+                            </span>,{" "} for{" "}
+                            <u><strong>{yearsInBarangay || "___"}</strong></u> years,
+
+                            is a qualified availee of RA 11261 or the First Time Jobseekers Assistance Act of 2019.
+                          </p>
+
+                          <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                            I further certify that the holder/bearer was informed of his/her rights,
+                            including the duties and responsibilities accorded by RA 11261 through
+                            the <div style={{ fontWeight: "bold", fontFamily: "Times new roman" }}>Oath of Undertaking</div> he/she has signed and executed in the presence of
+                            our Barangay Officials.
+                          </p>
+
+                          <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                            Signed this   <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                              {" "}
+                              {(() => {
+                                const d = new Date(issueDate);
+                                const day = d.getDate();
+                                const ordinal =
+                                  day % 10 === 1 && day !== 11
+                                    ? "st"
+                                    : day % 10 === 2 && day !== 12
+                                      ? "nd"
+                                      : day % 10 === 3 && day !== 13
+                                        ? "rd"
+                                        : "th";
+                                const month = d.toLocaleString("en-US", { month: "long" });
+                                const year = d.getFullYear();
+                                return (
+                                  <>
+                                    {day}
+                                    <sup
+                                      style={{
+                                        fontSize: "0.6em",
+                                        verticalAlign: "super",
+                                        marginLeft: "1px",
+                                      }}
+                                    >
+                                      {ordinal}
+                                    </sup>{" "}
+                                    day of {month}, {year}
+                                  </>
+                                );
+                              })()}
+                            </span>{" "}, at Barangay 369, Zone 37, District III, City of Manila.
+                          </p>
+
+                          <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                            This certification is valid only for one (1) year from the issuance.
+                          </p>
+                        </Box>
+                      </Box>
+                    ) : isMinorIndigency ? (
+                      <>
+                        <p style={{ marginBottom: "16px", fontSize: "20px" }}>To Whom It May Concern:</p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                            marginBottom: "16px",
+                          }}
+                        >
+                          This is to certify that
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{buildFullName(selectedResident)?.toUpperCase()}
+                          </span>,
+                          born on
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{bornOn || "____________________"}
+                          </span>,
+                          residing at
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{minorAddress || "______________________________"}
+                          </span>,
+                          is known to be a person of good moral character and has no criminal record
+                          nor derogatory information against him. He maintains a good reputation in
+                          the community.
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                            marginBottom: "16px",
+                          }}
+                        >
+                          His parent/s,
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{parentsName || "____________________________"}
+                          </span>,
+                          are registered voters of
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{parentsVoterAddress || "____________________________"}
+                          </span>.
+                          His family desires to send him to a Catholic institution like
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{schoolName || "____________________________"}
+                          </span>
+                          but is facing financial challenges. Their family is one of the registered
+                          indigents in the community as certified by the Punong Barangay.
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                            marginBottom: "16px",
+                          }}
+                        >
+                          This certification is being issued upon the request of the above-mentioned
+                          name to avail the scholarship grant for Senior High School at
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{purpose || ""}
+                          </span>.
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                          }}
+                        >
+                          Issued this
+                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                            {" "}
+                            {(() => {
+                              const d = new Date(issueDate);
+                              const day = d.getDate();
+                              const ordinal =
+                                day % 10 === 1 && day !== 11
+                                  ? "st"
+                                  : day % 10 === 2 && day !== 12
+                                    ? "nd"
+                                    : day % 10 === 3 && day !== 13
+                                      ? "rd"
+                                      : "th";
+                              const month = d.toLocaleString("en-US", { month: "long" });
+                              const year = d.getFullYear();
+                              return (
+                                <>
+                                  {day}
+                                  <sup
+                                    style={{
+                                      fontSize: "0.6em",
+                                      verticalAlign: "super",
+                                      marginLeft: "1px",
+                                    }}
+                                  >
+                                    {ordinal}
+                                  </sup>{" "}
+                                  day of {month}, {year}
+                                </>
+                              );
+                            })()}
+                          </span>{" "}
+                          at the office of Barangay {barangayName}, {municipality}, {province}.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p style={{ marginBottom: "16px", fontSize: "20px" }}>To Whom It May Concern:</p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            marginBottom: "16px",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                          }}
+                        >
+                          This is to certify that
+                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                            {" "}{buildFullName(selectedResident)?.toUpperCase()}
+                          </span>, of legal age, is a bona fide resident of this Barangay
+                          with an actual residential address located at
+                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                            {" "}{selectedResident?.address}
+                          </span>,{" "}
+                          {isBarangayIndigency
+                            ? "is one of the indigents of this Barangay."
+                            : "is known to be an indigent member of this Barangay."}
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            marginBottom: "16px",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                          }}
+                        >
+                          The aforementioned person requested this certificate in
+                          order to fulfill his/her need for
+                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                            {" "}{purpose || ""}
+                          </span>.
+                        </p>
+
+                        <p
+                          style={{
+                            textAlign: "justify",
+                            marginBottom: "16px",
+                            fontSize: "20px",
+                            textIndent: "45px",
+                          }}
+                        >
+                          Issued this
+                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                            {" "}
+                            {(() => {
+                              const d = new Date(issueDate);
+                              const day = d.getDate();
+                              const ordinal =
+                                day % 10 === 1 && day !== 11
+                                  ? "st"
+                                  : day % 10 === 2 && day !== 12
+                                    ? "nd"
+                                    : day % 10 === 3 && day !== 13
+                                      ? "rd"
+                                      : "th";
+                              const month = d.toLocaleString("en-US", { month: "long" });
+                              const year = d.getFullYear();
+                              return (
+                                <>
+                                  {day}
+                                  <sup
+                                    style={{
+                                      fontSize: "0.6em",
+                                      verticalAlign: "super",
+                                      marginLeft: "1px",
+                                    }}
+                                  >
+                                    {ordinal}
+                                  </sup>{" "}
+                                  day of {month}, {year}
+                                </>
+                              );
+                            })()}
+                          </span>{" "}
+                          at Barangay {barangayName}, {municipality}, {province}.
+                        </p>
+                      </>
+                    )}
+                  </Box>
+
+
+                  {/* SIGNATURES SECTION */}
+                  <Box
+                    sx={{
+                      display: "flex",
+                      justifyContent: "space-between", // pushes left + right apart
+                      width: "100%",
+                      mt: 6,
+                      px: 2, // add left & right spacing
+                    }}
+                  >
+                    {/* --- Prepared By (Left Side) --- */}
+                    {/* --- Prepared By (Left Side) --- */}
+                    <Box sx={{ textAlign: "center", marginLeft: 1, }}>
+                      <Typography sx={{ textAlign: "left", marginTop: "180px", mb: 2, fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Prepared by:
+                      </Typography>
+
+                      {/* SECRETARY SIGNATURE IMAGE */}
+                      {secretarySignatureUrl && (
+                        <img
+                          src={secretarySignatureUrl}
+                          alt="Secretary Signature"
+                          style={{ width: 250, height: 100, objectFit: "contain", marginBottom: "-50px", marginTop: "-50px" }}
+                        />
+                      )}
+
+                      <div>________________________________</div>
+
+                      <Typography sx={{ fontFamily: "Times New Roman", fontWeight: "bold", fontSize: "20px" }}>
+                        {secretaryName}
+                      </Typography>
+                      <Typography sx={{ fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Barangay Secretary
+                      </Typography>
+                    </Box>
+
+
+                    {/* --- Certified By (Right Side) --- */}
+                    <Box sx={{ textAlign: "center", marginLeft: -4, }}>
+                      <Typography sx={{ textAlign: "left", marginTop: "50px", mb: 2, fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Certified by:
+                      </Typography>
+
+                      {/* CAPTAIN SIGNATURE IMAGE */}
+                      {captainSignatureUrl && (
+                        <img
+                          src={captainSignatureUrl}
+                          alt="Captain Signature"
+                          style={{ width: 250, height: 100, objectFit: "contain", marginBottom: "-50px", marginTop: "-50px" }}
+                        />
+                      )}
+
+                      <div sx={{ maginRight: "50px" }}>________________________________</div>
+
+                      <Typography sx={{ fontFamily: "Times New Roman", fontWeight: "bold", fontSize: "20px" }}>
+                        {captainName}
+                      </Typography>
+                      <Typography sx={{ fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Barangay Chairman
+                      </Typography>
+                    </Box>
+
+                  </Box>
+
+                </Box>
+
+              </Box>
+
+            </Box>
+
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 10, // space between boxes
+                mt: 2,
+              }}
+            >
+              {/* Picture Box */}
+              <Box sx={{ textAlign: "center" }}>
+                <Box
+                  sx={{
+                    width: 140,
+                    height: 140,
+                    border: "2px solid black",
+                    overflow: "hidden",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  }}
+                >
+                  {capturedImage ? (
+                    <img
+                      src={capturedImage}
+                      alt="Captured"
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  ) : null}
+                </Box>
+                <Typography sx={{ fontFamily: "Times New Roman", mt: 1 }}>
+                  Picture
+                </Typography>
+              </Box>
+
+
+
+              {/* Thumbmark Box */}
+              <Box sx={{ textAlign: "center" }}>
+                <Box
+                  sx={{
+                    width: 140,
+                    height: 140,
+                    border: "2px solid black",
+                  }}
+                />
+                <Typography sx={{ fontFamily: "Times New Roman", mt: 1 }}>
+                  Thumb Mark
+                </Typography>
+              </Box>
+            </Box>
+
+            {/* --- Note Section --- */}
+            <Box
+              sx={{
+                mt: 2,
+                mx: "auto",
+                width: "80%",
+                border: "1px solid black",
+                p: 1,
+
+                textAlign: "center",
+              }}
+            >
+              <Typography
+                sx={{ fontFamily: "Times New Roman", fontSize: "16px" }}
+              >
+                <b>Note:</b>{" "}
+                {certType === "business_permit"
+                  ? "Not valid without Barangay Chairman's signature and the barangay's seal."
+                  : "This is only valid for six months and requires the Barangay Chairman’s signature and the barangay's seal."}
+              </Typography>
+
+            </Box>
+          </Paper>
+        )}
+
+
+
+
+
+      </Grid >
+
+
+
+
+
+
+
+
+
+      {isBarangayCertificate && (
+        <>
+          <Paper
+            ref={previewRef}
+            className="print-page"
+            sx={{
+              p: 3,
+              minHeight: 400,
+              maxWidth: "1200px",
+              ml: 25,
+              mt: 5,
+              border: "2px solid black", // screen only
+            }}
+            elevation={2}
+          >
+            {/* content */}
+
+
+            {/* ---- HEADER LOGOS ---- */}
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "150px",
+              }}
+            >
+              {settings.logo_url && (
+                <img
+                  src={`${API_ROOT}${settings.logo_url}`}
+                  alt="Barangay Logo"
+                  style={{
+                    width: 170,
+                    height: 160,
+                    marginBottom: "-250px",
+                    marginLeft: "50px",
+                  }}
+                />
+              )}
+
+              <img
+                src={LungsodngManila}
+                alt="Manila Seal"
+                style={{ width: 140, height: 140, marginBottom: "-140px" }}
+              />
+
+              <img
+                src={BagongPilipinas}
+                alt="Bagong Pilipinas"
+                style={{
+                  width: 170,
+                  height: 160,
+                  marginBottom: "-250px",
+                  marginRight: "50px",
+                }}
+              />
+            </Box>
+
+
+            {/* ---- TEXT HEADER ---- */}
+            <Typography align="center" sx={{
+              fontSize: "32px",
+              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+            }}>
+              Republika ng Pilipinas
+            </Typography>
+
+            <Typography align="center" sx={{
+              fontSize: "32px",
+              fontFamily: "Bernard MT", fontWeight: "bold", mt: -2,
+            }}>
+              Lungsod ng Maynila
+            </Typography>
+
+            <Typography align="center" sx={{
+              fontSize: "32px",
+              fontFamily: "Bernard MT", fontWeight: "bold", letterSpacing: 3, color: "red", mt: -2,
+            }}>
+              BARANGAY 369, ZONE 37, DISTRICT III
+            </Typography>
+
+            <Typography align="center" sx={{ fontSize: "18px", mt: -1, fontFamily: "Times New Roman" }}>
+              Email address: <span style={{ color: "blue" }}><u>barangay369zone37@gmail.com</u></span>
+            </Typography>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                py: 1,
+
+                fontFamily: "Arial",
+              }}
+            >
+              {/* Phone */}
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -1, }}>
+                <PhoneIcon sx={{ color: "#1b3a8a", fontSize: 28 }} />
+                <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+                  (02) 87318622
+                </Typography>
+              </Box>
+
+              {/* Facebook */}
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: -2, }}>
+                <FacebookIcon sx={{ color: "#1877F2", fontSize: 28 }} />
+                <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+                  Brgy Threesixnine
+                </Typography>
+              </Box>
+            </Box>
+
+            {/* ---- BLUE BAR ---- */}
+            <Box
+              sx={{
+                backgroundColor: "#1b3a8a",
+                color: "white",
+                height: "35px",
+                width: "92%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                ml: 5.5,
+                fontFamily: "Cambria",
+                fontSize: "22px",
+                fontWeight: "bold",
+              }}
+            >
+              OFFICE OF THE BARANGAY CHAIRMAN
+            </Box>
+
+
+            <Box
+              sx={{
+                position: "relative",
+                p: 2,
+              }}
+            >
+              {settings.logo_url && (
+                <Box
+                  component="img"
+                  src={`${API_ROOT}${settings.logo_url}`}
+                  alt="Barangay Watermark"
+                  sx={{
+                    position: "absolute",
+                    top: "50%",
+                    left: "50%",
+                    width: "80%",
+                    height: "90%",
+                    opacity: 0.15,
+                    transform: "translate(-50%, -50%)",
+                    zIndex: 0,
+                  }}
+                />
+              )}
+
+              <Box sx={{ position: "relative", zIndex: 10, display: "flex" }}>
+                {/* LEFT SIDE PANEL */}
+                <Box
+                  sx={{
+                    width: "30%",
+                    border: "3px solid #ADD8E6", // light blue
+                    ml: 3.5,
+                    p: 2,
+                    mr: 1,
+                    mt: 1,
+                    backgroundColor: "transparent",
+                    fontFamily: "Arial",
+                    fontWeight: "bold"
+
+                  }}
+                >
+                  <Typography
+                    sx={{ textAlign: "center", fontWeight: "bold", color: "red", mb: 5, fontFamily: "Cooper Black", fontSize: "24px" }}
+                  >
+                    SANGGUNIANG <br />BARANGAY
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontWeight: "bold",
+                      color: "#003366",
+                      fontSize: "16px",
+                      textAlign: "center",
+                      textDecoration: "underline",
+                    }}
+                  >
+                    {officials.find(o => o.is_captain)?.full_name || ""}
+                  </Typography>
+
+                  <Typography sx={{ fontSize: '15px', textTransform: "uppercase", textDecoration: "underline", fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                    {captainName}
+                  </Typography>
+                  <Typography
+                    sx={{ fontWeight: "bold", color: "red", mb: 2, textAlign: "center", fontFamily: "Times new roman", fontSize: "16px" }}
+                  >
+                    PUNONG BARANGAY
+                  </Typography>
+                  <Box sx={{ display: "flex", justifyContent: "center" }}>
+                    <Box
+                      sx={{
+                        border: "8px solid black",
+                        p: "3px",
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          width: 200,
+                          height: 250,
+                          border: "5px solid black",
+                          overflow: "hidden",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: "transparent",
+                        }}
+                      >
+                        {captainProfileUrl ? (
+                          <img
+                            src={captainProfileUrl}
+                            alt="Captain Profile"
+                            style={{
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                            }}
+                          />
+                        ) : (
+                          <Typography variant="caption" color="gray">
+                            No Profile
+                          </Typography>
+                        )}
+                      </Box>
+                    </Box>
+                  </Box>
+
+
+
+                  {/* Sangguniang Barangay Title */}
+                  {/* Chairman Section */}
+
+
+
+                  <Typography sx={{ fontWeight: "bold", color: "red", mt: 2, mb: 1, textAlign: "center", fontFamily: "Times new roman" }}>
+                    BARANGAY KAGAWAD
+                  </Typography>
+
+                  {officials
+                    .filter(o => o.position === 'Barangay Kagawad')
+                    .map(o => (
+                      <Typography key={o.id} sx={{
+                        fontSize: '16px', mb: 1, textTransform: "uppercase", fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center",
+                      }}>
+                        {o.full_name}
+                      </Typography>
+                    ))}
+
+
+
+                  {officials
+                    .filter(o => o.position === 'Sangguniang Kabataan Chairperson')
+                    .map(o => (
+                      <Typography key={o.id} sx={{ mt: 4, textDecoration: "underline", fontSize: '16px', fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                        {o.full_name}
+                      </Typography>
+                    ))}
+                  <Typography sx={{ fontWeight: "bold", fontSize: '16px', color: "red", textAlign: "center", fontFamily: "Times new roman", mb: 3 }}>
+                    SK CHAIRMAN
+                  </Typography>
+
+
+                  <Typography sx={{ mt: 1, textDecoration: "underline", fontSize: '16px', fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                    {officials.find(o => o.is_secretary)?.full_name || 'SECRETARY NAME'}
+                  </Typography>
+
+                  <Typography sx={{ fontWeight: "bold", fontSize: '16px', color: "red", textAlign: "center", fontFamily: "Times new roman", mb: 3 }}>
+                    SECRETARY
+                  </Typography>
+
+
+                  {/* Barangay Kagawad */}
+
+
+
+                  {/* Treasurer */}
+
+                  {officials
+                    .filter(o => o.position === 'Barangay Treasurer')
+                    .map(o => (
+                      <Typography sx={{ mt: 1, textDecoration: "underline", fontSize: '16px', fontWeight: "bold", color: "navy", fontFamily: "Times new roman", textAlign: "center", }}>
+                        {o.full_name}
+                      </Typography>
+                    ))}
+                  <Typography sx={{ fontWeight: "bold", fontSize: '16px', color: "red", textAlign: "center", fontFamily: "Times new roman", mb: 3 }}>
+                    TREASURER
+                  </Typography>
+                </Box>
+
+                {/* RIGHT SIDE CONTENT (Certificate Body) */}
+                <Box sx={{ width: "72%", pr: 2, mr: 4, }}>
+
+                  {/* MAIN TITLE */}
+                  {/* MAIN TITLE (CUSTOMIZABLE) */}
+                  <Typography
+                    align="center"
+                    sx={{
+                      fontWeight: "bold",
+                      fontSize: "36px",
+                      color: "navy",
+                      letterSpacing: "3px",
+                      mt: 1,
+                      fontFamily: "Stencil",
+                    }}
+                  >
+                    {mainTitle.toUpperCase()}
+                  </Typography>
+
+                  {/* SUBTITLE (OPTIONAL) */}
+                  {finalSubtitle && (
+                    <Typography
+                      align="center"
+                      sx={{
+                        fontSize: "20px",
+                        fontStyle: "italic",
+                        mt: "-4px",
+                        color: "#000",
+                        fontFamily: "Times New Roman",
+                      }}
+                    >
+                      {finalSubtitle}
+                    </Typography>
+                  )}
+
+
+                  <Box
+
+                    sx={{ width: "100%", pr: 2, mr: 4 }}
+                  >
+                    {/* BODY TEXT */}
+                    <Box
+                      sx={{
+                        mt: 2,
+                        fontSize: "19px",
+                        fontFamily: "Times New Roman",
+                        lineHeight: 1.7,
+                        marginLeft: 2,
+                      }}
+                    >
+                      <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                        This is to certify that <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
+                          {" "}{buildFullName(selectedResident)?.toUpperCase()}
+                        </span>,
+                        a resident of  <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                          {" "}{selectedResident?.address}
+                        </span>,{" "} for{" "}
+                        <u><strong>{yearsInBarangay || "___"}</strong></u> years,
+                        is a qualified availee of RA 11261 or the First Time Jobseekers Assistance Act of 2019.
+                      </p>
+
+                      <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                        I further certify that the holder/bearer was informed of his/her rights,
+                        including the duties and responsibilities accorded by RA 11261 through
+                        the <b>Oath of Undertaking</b> he/she has signed and executed in the presence of
+                        our Barangay Officials.
+                      </p>
+
+                      <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                        Signed this <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                          {" "}
+                          {(() => {
+                            const d = new Date(issueDate);
+                            const day = d.getDate();
+                            const ordinal =
+                              day % 10 === 1 && day !== 11
+                                ? "st"
+                                : day % 10 === 2 && day !== 12
+                                  ? "nd"
+                                  : day % 10 === 3 && day !== 13
+                                    ? "rd"
+                                    : "th";
+                            const month = d.toLocaleString("en-US", { month: "long" });
+                            const year = d.getFullYear();
+                            return (
+                              <>
+                                {day}
+                                <sup
+                                  style={{
+                                    fontSize: "0.6em",
+                                    verticalAlign: "super",
+                                    marginLeft: "1px",
+                                  }}
+                                >
+                                  {ordinal}
+                                </sup>{" "}
+                                day of {month}, {year}
+                              </>
+                            );
+                          })()}
+                        </span>{" "}, at Barangay 369, Zone 37, District III, City of Manila.
+                      </p>
+
+                      <p style={{ textAlign: "justify", textIndent: "45px" }}>
+                        This certification is valid only for one (1) year from the issuance.
+                      </p>
+                    </Box>
+                  </Box>
+
+
+                  {/* SIGNATURES SECTION */}
+                  <Box
+                    sx={{
+                      display: "flex",
+                      justifyContent: "space-between", // pushes left + right apart
+                      width: "100%",
+                      mt: 6,
+                      px: 2, // add left & right spacing
+                    }}
+                  >
+                    {/* --- Prepared By (Left Side) --- */}
+                    {/* --- Prepared By (Left Side) --- */}
+                    <Box sx={{ textAlign: "center", marginLeft: 1, }}>
+                      <Typography sx={{ textAlign: "left", marginTop: "180px", mb: 2, fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Prepared by:
+                      </Typography>
+
+                      {/* SECRETARY SIGNATURE IMAGE */}
+                      {secretarySignatureUrl && (
+                        <img
+                          src={secretarySignatureUrl}
+                          alt="Secretary Signature"
+                          style={{ width: 250, height: 100, objectFit: "contain", marginBottom: "-50px", marginTop: "-50px" }}
+                        />
+                      )}
+
+                      <div>________________________________</div>
+
+                      <Typography sx={{ fontFamily: "Times New Roman", fontWeight: "bold", fontSize: "20px" }}>
+                        {secretaryName}
+                      </Typography>
+                      <Typography sx={{ fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Barangay Secretary
+                      </Typography>
+                    </Box>
+
+
+                    {/* --- Certified By (Right Side) --- */}
+                    <Box sx={{ textAlign: "center", marginLeft: -4, }}>
+                      <Typography sx={{ textAlign: "left", marginTop: "50px", mb: 2, fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Certified by:
+                      </Typography>
+
+                      {/* CAPTAIN SIGNATURE IMAGE */}
+                      {captainSignatureUrl && (
+                        <img
+                          src={captainSignatureUrl}
+                          alt="Captain Signature"
+                          style={{ width: 250, height: 100, objectFit: "contain", marginBottom: "-50px", marginTop: "-50px" }}
+                        />
+                      )}
+
+                      <div sx={{ maginRight: "50px" }}>________________________________</div>
+
+                      <Typography sx={{ fontFamily: "Times New Roman", fontWeight: "bold", fontSize: "20px" }}>
+                        {captainName}
+                      </Typography>
+                      <Typography sx={{ fontFamily: "Times new roman", fontSize: "20px" }}>
+                        Barangay Chairman
+                      </Typography>
+                    </Box>
+
+                  </Box>
+
+                </Box>
+
+              </Box>
+
+            </Box>
+
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 10, // space between boxes
+                mt: 2,
+              }}
+            >
+              {/* Picture Box */}
+              <Box sx={{ textAlign: "center" }}>
+                <Box
+                  sx={{
+                    width: 140,
+                    height: 140,
+                    border: "2px solid black",
+                    overflow: "hidden",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  }}
+                >
+                  {capturedImage ? (
+                    <img
+                      src={capturedImage}
+                      alt="Captured"
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  ) : null}
+                </Box>
+                <Typography sx={{ fontFamily: "Times New Roman", mt: 1 }}>
+                  Picture
+                </Typography>
+              </Box>
+
+
+
+              {/* Thumbmark Box */}
+              <Box sx={{ textAlign: "center" }}>
+                <Box
+                  sx={{
+                    width: 140,
+                    height: 140,
+                    border: "2px solid black",
+                  }}
+                />
+                <Typography sx={{ fontFamily: "Times New Roman", mt: 1 }}>
+                  Thumb Mark
+                </Typography>
+              </Box>
+            </Box>
+
+            {/* --- Note Section --- */}
+            <Box
+              sx={{
+                mt: 2,
+                mx: "auto",
+                width: "80%",
+                border: "1px solid black",
+                p: 1,
+
+                textAlign: "center",
+              }}
+            >
+              <Typography
+                sx={{ fontFamily: "Times New Roman", fontSize: "16px" }}
+              >
+                <b>Note:</b>{" "}
+                {certType === "business_permit"
+                  ? "Not valid without Barangay Chairman's signature and the barangay's seal."
+                  : "This is only valid for six months and requires the Barangay Chairman’s signature and the barangay's seal."}
+              </Typography>
+
+            </Box>
+          </Paper>
+
+          <div className="page-break" />
+
+          <Paper
+
+            className="print-page"
+            sx={{
+              p: 3,
+              minHeight: 400,
+              maxWidth: "1200px",
+              ml: 25,
+              mt: 5,
+              border: "2px solid black",
+            }}
+            elevation={2}
+          >
+
+            {/* ================= HEADER LOGOS ================= */}
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "150px",
+              }}
+            >
+              {settings.logo_url && (
+                <img
+                  src={`${API_ROOT}${settings.logo_url}`}
+                  alt="Barangay Logo"
+                  style={{
+                    width: 170,
+                    height: 160,
+                    marginBottom: "-250px",
+                    marginLeft: "50px",
+                  }}
+                />
+              )}
+
+              <img
+                src={LungsodngManila}
+                alt="Manila Seal"
+                style={{ width: 140, height: 140, marginBottom: "-140px" }}
+              />
+
+              <img
+                src={BagongPilipinas}
+                alt="Bagong Pilipinas"
+                style={{
+                  width: 170,
+                  height: 160,
+                  marginBottom: "-250px",
+                  marginRight: "50px",
+                }}
+              />
+            </Box>
+
+            {/* ================= TEXT HEADER ================= */}
+            <Typography align="center" sx={{ fontSize: "32px", fontFamily: "Bernard MT", fontWeight: "bold", mt: -2 }}>
+              Republika ng Pilipinas
+            </Typography>
+
+            <Typography align="center" sx={{ fontSize: "32px", fontFamily: "Bernard MT", fontWeight: "bold", mt: -2 }}>
+              Lungsod ng Maynila
+            </Typography>
+
+            <Typography
+              align="center"
+              sx={{
+                fontSize: "32px",
+                fontFamily: "Bernard MT",
+                fontWeight: "bold",
+                letterSpacing: 3,
+                color: "red",
+                mt: -2,
+              }}
+            >
+              BARANGAY 369, ZONE 37, DISTRICT III
+            </Typography>
+
+            <Typography align="center" sx={{ fontSize: "18px", mt: -1, fontFamily: "Times New Roman" }}>
+              Email address: <span style={{ color: "blue" }}><u>barangay369zone37@gmail.com</u></span>
+            </Typography>
+
+            <Box sx={{ display: "flex", justifyContent: "center", gap: 4, py: 1 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <PhoneIcon sx={{ color: "#1b3a8a", fontSize: 28 }} />
+                <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+                  (02) 87318622
+                </Typography>
+              </Box>
+
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <FacebookIcon sx={{ color: "#1877F2", fontSize: 28 }} />
+                <Typography sx={{ fontWeight: "bold", fontSize: 16 }}>
+                  Brgy Threesixnine
+                </Typography>
+              </Box>
+            </Box>
+
+            {/* ================= BLUE BAR ================= */}
+            <Box
+              sx={{
+                backgroundColor: "#1b3a8a",
+                color: "white",
+                height: "35px",
+                width: "92%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                ml: 5.5,
+                fontFamily: "Cambria",
+                fontSize: "22px",
+                fontWeight: "bold",
+              }}
+            >
+              OFFICE OF THE BARANGAY CHAIRMAN
+            </Box>
+
+            {/* ================= WATERMARK + CONTENT ================= */}
+            <Box sx={{ position: "relative", p: 2 }}>
+              {settings.logo_url && (
+                <Box
+                  component="img"
+                  src={`${API_ROOT}${settings.logo_url}`}
+                  alt="Barangay Watermark"
+                  sx={{
+                    position: "absolute",
+                    top: "50%",
+                    left: "50%",
+                    width: "80%",
+                    height: "70%",
+                    opacity: 0.15,
+                    transform: "translate(-50%, -50%)",
+                    zIndex: 0,
+                  }}
+                />
+              )}
+
+              <Box sx={{ position: "relative", zIndex: 1, px: 6 }}>
+                {/* ================= TITLE ================= */}
+                <Typography
+                  align="center"
+                  sx={{
+                    fontWeight: "bold",
+                    fontSize: "36px",
+                    color: "navy",
+                    letterSpacing: "3px",
+                    mt: 2,
+                    fontFamily: "Stencil",
+                  }}
+                >
+                  OATH OF UNDERTAKING
+                </Typography>
+
+                {/* ================= BODY ================= */}
+                <Box
+                  sx={{
+                    mt: 4,
+                    fontFamily: "Times New Roman",
+                    fontSize: "20px",
+                    lineHeight: 1.8,
+                    textAlign: "justify",
+                  }}
+                >
+                  <Typography sx={{ fontFamily: "times new roman", fontSize: "20px" }} paragraph>
+                    I, <b>{buildFullName(selectedResident)?.toUpperCase()}</b>,{" "}
+                    {oathAge || "___"} years of age,
+                    resident of {selectedResident?.address || "__________________________"}, for {yearsInBarangay || "___"} years,
+                    availing the benefits of Republic Act 11261, otherwise known as the First Time
+                    Jobseekers Act of 2019, do hereby declare, agree and undertake to abide and be
+                    bound by the following:
+                  </Typography>
+
+                  {/* ================= NUMBERED OATHS ================= */}
+                  <Box component="ol" sx={{ pl: 4, mt: 2 }}>
+                    {oathStatements.map((text, index) => (
+                      <li key={index}>
+                        <Typography sx={{ fontFamily: "times new roman", fontSize: "20px", ml: 2 }}>{text}</Typography>
+                      </li>
+                    ))}
+                  </Box>
+
+                  <Typography sx={{ mt: 4, fontFamily: "times new roman", fontSize: "20px" }}>
+                    Signed this<span style={{ textDecoration: "underline", fontWeight: "bold" }}>
+                      {" "}
+                      {(() => {
+                        const d = new Date(issueDate);
+                        const day = d.getDate();
+                        const ordinal =
+                          day % 10 === 1 && day !== 11
+                            ? "st"
+                            : day % 10 === 2 && day !== 12
+                              ? "nd"
+                              : day % 10 === 3 && day !== 13
+                                ? "rd"
+                                : "th";
+                        const month = d.toLocaleString("en-US", { month: "long" });
+                        const year = d.getFullYear();
+                        return (
+                          <>
+                            {day}
+                            <sup
+                              style={{
+                                fontSize: "0.6em",
+                                verticalAlign: "super",
+                                marginLeft: "1px",
+                              }}
+                            >
+                              {ordinal}
+                            </sup>{" "}
+                            day of {month}, {year}
+                          </>
+                        );
+                      })()}
+                    </span>{" "}, in the City of Manila.
+                  </Typography>
+                </Box>
+
+                {/* ================= SIGNATURE ================= */}
+                <Box sx={{ mt: 8 }}>
+                  <Box sx={{ mt: 3 }}>
+                    <Typography
+                      sx={{
+                        fontFamily: "Times New Roman",
+                        fontWeight: "bold",
+                        fontSize: "20px",
+                        textDecoration: "underline",
+                        display: "inline-block",
+                        minWidth: "300px",
+                        textAlign: "left",
+                        mt: 2
+                      }}
+                    >
+                      {buildFullName(selectedResident)?.toUpperCase()}
+                    </Typography>
+
+                    <Typography
+                      sx={{
+                        fontFamily: "Times New Roman",
+                        fontSize: "20px",
+                        mt: 0.5,
+                        textAlign: "left",
+                      }}
+                    >
+                      First Time Jobseeker
+                    </Typography>
+                  </Box>
+                </Box>
+
+
+                {/* ================= FOOTER ================= */}
+                <Box sx={{ display: "flex", justifyContent: "space-between", mt: 5 }}>
+                  <Box>
+                    <Typography sx={{ textAlign: "left", marginTop: "120px", mb: 2, fontFamily: "Times new roman", fontSize: "20px" }}>
+                      Witnessed by:
+                    </Typography>
+
+                    {/* SECRETARY SIGNATURE IMAGE */}
+                    {secretarySignatureUrl && (
+                      <img
+                        src={secretarySignatureUrl}
+                        alt="Secretary Signature"
+                        style={{ width: 250, height: 100, objectFit: "contain", marginBottom: "-50px", marginTop: "-50px" }}
+                      />
+                    )}
+
+                    <div>________________________________</div>
+
+                    <Typography sx={{ fontFamily: "Times New Roman", fontWeight: "bold", fontSize: "20px" }}>
+                      {secretaryName}
+                    </Typography>
+                    <Typography sx={{ fontFamily: "Times new roman", fontSize: "20px" }}>
+                      Barangay Secretary
+                    </Typography>
+                  </Box>
+
+                  <Box>
+                    <Typography sx={{ textAlign: "left", marginTop: "-10px", mb: 2, fontFamily: "Times new roman", fontSize: "20px" }}>
+                      Certified by:
+                    </Typography>
+
+                    {/* CAPTAIN SIGNATURE IMAGE */}
+                    {captainSignatureUrl && (
+                      <img
+                        src={captainSignatureUrl}
+                        alt="Captain Signature"
+                        style={{ width: 250, height: 100, objectFit: "contain", marginBottom: "-50px", marginTop: "-50px" }}
+                      />
+                    )}
+
+                    <div sx={{ maginRight: "50px" }}>________________________________</div>
+
+                    <Typography sx={{ fontFamily: "Times New Roman", fontWeight: "bold", fontSize: "20px" }}>
+                      {captainName}
+                    </Typography>
+                    <Typography sx={{ fontFamily: "Times new roman", fontSize: "20px" }}>
+                      Barangay Chairman
+                    </Typography>
+                  </Box>
+                </Box>
+              </Box>
+            </Box>
+          </Paper>
+
+
+        </>
+      )}
+
+
+
+
+
+
+
+
+      <div className="print-only">
+        <Box
+          sx={{
+            width: "100%",
+            position: "relative",
+            padding: 2
+          }}
+        >
+
+          {/* VERTICAL CUT LINE (center) */}
+          <Box
+            sx={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: "50%",
+              width: "0",
+              borderLeft: "1px dashed black",
+              zIndex: 10
+            }}
+          />
+
+          {/* HORIZONTAL CUT LINE (middle) */}
+          <Box
+            sx={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: "50%",
+              height: "0",
+              borderTop: "1px dashed black",
+              zIndex: 10
+            }}
+          />
+
+          {/* --- YOUR 4 FORMS --- */}
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              gap: 2
+            }}
+          >
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Box
+                key={index}
+                sx={{
+                  width: "48%",
+                  border: "2px solid black",
+                  padding: "20px",
+                  fontFamily: "Arial",
+                  fontSize: "13px",
+                  position: "relative",
+                  background: "white"
+                }}
+              >
+                {/* HEADER LOGOS */}
+                <Box
+                  sx={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    mt: -2,
+                    mb: 1,
+                    ml: -2,
+                    mr: -2,
+                  }}
+                >
+                  {settings.logo_url && (
+                    <img
+                      src={`${API_ROOT}${settings.logo_url}`}
+                      alt="Barangay Logo"
+                      style={{ width: 50, height: 50 }}
+                    />
+                  )}
+
+                  <img
+                    src={LungsodngManila}
+                    alt="Manila Seal"
+                    style={{ width: 50, height: 50 }}
+                  />
+                </Box>
+
+
+                {/* TITLE */}
+                <Typography
+                  align="center"
+                  sx={{
+                    fontSize: "14px",
+                    fontWeight: "bold",
+                    letterSpacing: 1,
+                    mt: -7,
+                    mb: 2
+                  }}
+                >
+                  BARANGAY 369, ZONE 37, <br /> DISTRICT III, MANILA
+                </Typography>
+
+                {/* REQUEST FORM FOR */}
+                <Typography sx={{ fontWeight: "bold", fontSize: "14px", mb: 1 }}>
+                  REQUEST FORM FOR:
+                </Typography>
+
+                {/* CHECKBOXES */}
+                <Box sx={{ ml: 1, }}>
+                  <Box sx={{ display: "flex", alignItems: "center" }}>
+                    <Box sx={{
+                      width: 15,
+                      height: 15,
+                      border: "1px solid black",
+                      borderRadius: "50%",
+                      fontSize: "14px",
+                      mr: 1
+                    }} />
+                    BARANGAY CERTIFICATE
+                  </Box>
+
+                  <Box sx={{ display: "flex", alignItems: "center", }}>
+                    <Box sx={{
+                      width: 15,
+                      height: 15,
+                      border: "1px solid black",
+                      borderRadius: "50%",
+                      fontSize: "14px",
+                      mr: 1
+                    }} />
+                    BARANGAY INDIGENCY
+                  </Box>
+                </Box>
+
+                {/* --- FIELD LINES (NO HELPER FUNCTION!) --- */}
+                {[
+                  "FIRST NAME",
+                  "MIDDLE NAME",
+                  "LAST NAME",
+                  "ADDRESS",
+                  "DATE OF BIRTH"
+                ].map((label) => (
+                  <Box key={label} sx={{ display: "flex", alignItems: "center", mt: .5 }}>
+                    <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "14px", }}>{label}:</Typography>
+                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                  </Box>
+                ))}
+
+                {/* AGE + CIVIL STATUS */}
+                <Box sx={{ display: "flex", }}>
+                  <Box sx={{ display: "flex", alignItems: "center", width: "100px" }}>
+                    <Typography sx={{ width: "50px", fontWeight: "bold", fontSize: "14px", }}>AGE:</Typography>
+                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                  </Box>
+
+                  <Box sx={{ display: "flex", alignItems: "center", flexGrow: 1, ml: 1 }}>
+                    <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "14px", }}>CIVIL STATUS:</Typography>
+                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                  </Box>
+                </Box>
+
+                {/* REGISTERED VOTER */}
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    mb: 1,
+                  }}
+                >
+                  {/* Question */}
+                  <Typography sx={{ fontWeight: "bold", fontSize: "14px", mr: 3 }}>
+                    Are you a Registered Voter?
+                  </Typography>
+
+                  {/* YES */}
+                  <Box sx={{ display: "flex", alignItems: "center", mr: 4 }}>
+                    <Box
+                      sx={{
+                        width: 13,
+                        height: 13,
+                        border: "1px solid black",
+                        borderRadius: "50%",
+                        mr: 1,
+                      }}
+                    />
+                    <Typography sx={{ fontSize: "14px", fontWeight: "bold" }}>
+                      YES
+                    </Typography>
+                  </Box>
+
+                  {/* NO */}
+                  <Box sx={{ display: "flex", alignItems: "center" }}>
+                    <Box
+                      sx={{
+                        width: 13,
+                        height: 13,
+                        border: "1px solid black",
+                        borderRadius: "50%",
+                        mr: 1,
+                      }}
+                    />
+                    <Typography sx={{ fontSize: "14px", fontWeight: "bold" }}>
+                      NO
+                    </Typography>
+                  </Box>
+                </Box>
+
+
+
+                {/* PURPOSE */}
+                <Box sx={{ display: "flex", alignItems: "center", mt: 1 }}>
+                  <Typography sx={{ width: "75px", fontWeight: "bold", fontSize: "14px", }}>PURPOSE:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+                {/* CONTACT NO */}
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "110px", fontWeight: "bold", fontSize: "14px", }}>CONTACT NO.:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", mt: 1, alignItems: "center" }}>
+                  <Typography sx={{ width: "60px", fontWeight: "bold", fontSize: "14px", }}>
+                    DATE:
+                  </Typography>
+
+                  <Box
+                    sx={{
+                      borderBottom: "1px solid black",
+                      width: "150px",
+                      height: "20px",
+                      mr: 2,
+                    }}
+                  />
+                  <Typography sx={{ fontSize: "12px", }}>
+                    Messenger: Sec Gilda Peralta Matabang
+                  </Typography>
+
+                </Box>
+
+                {/* FOOTER */}
+                <Box
+                  sx={{
+                    border: "1px solid black",
+
+                    textAlign: "center",
+                    fontSize: "12px",
+                    mt: 1,
+                    fontWeight: "bold",
+
+                  }}
+                >
+                  Please attach xerox copy of any Valid ID.
+                </Box>
+                <Typography sx={{ fontSize: "12px", }}>
+                  Request Form:     (Look for Sec. Gilda / Steve Matabang)
+                </Typography>
+
+
+              </Box>
+            ))}
+          </Box>
+
+
+        </Box>
+      </div>
+
+    </Box >
+
+  );
+};
+
+export default CertificatesPage;
