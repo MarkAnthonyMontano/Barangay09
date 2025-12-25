@@ -87,6 +87,31 @@ const ResidentsPage = () => {
   const [openDate, setOpenDate] = useState(false);
   const [page, setPage] = useState(1);
   const rowsPerPage = 100; // change if you want
+  const [printStatus, setPrintStatus] = useState({});
+
+
+
+
+  const checkPrintStatus = async (residentId) => {
+    const res = await api.get(`/can-print/${residentId}`);
+
+    setPrintStatus(prev => ({
+      ...prev,
+      [residentId]: res.data
+    }));
+  };
+
+
+  const sendPrintRequest = async (residentId) => {
+    try {
+      await api.post("/request-print", { resident_id: residentId });
+
+      showSnackbar("Request sent to SuperAdmin!", "success");
+    } catch {
+      showSnackbar("Failed to send request", "error");
+    }
+  };
+
 
 
   const [snackbar, setSnackbar] = useState({
@@ -106,6 +131,7 @@ const ResidentsPage = () => {
     id_no: "",
     date_issued: "",
     valid_until: "",
+    status: 1,
   });
 
   const printRef = useRef(null);
@@ -143,10 +169,7 @@ const ResidentsPage = () => {
     fetchResidents();
   }, []);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
+
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -182,8 +205,20 @@ const ResidentsPage = () => {
 
   const handleEditChange = (e) => {
     const { name, value } = e.target;
-    setEditData((prev) => ({ ...prev, [name]: value }));
+
+    setEditData((prev) => {
+      if (name === "birthdate") {
+        return {
+          ...prev,
+          birthdate: value,
+          age: calculateAge(value),
+        };
+      }
+
+      return { ...prev, [name]: value };
+    });
   };
+
 
   const handleEditSave = async () => {
     try {
@@ -268,6 +303,61 @@ const ResidentsPage = () => {
     precinctFilter,
   ]);
 
+  // Helper: parse "YYYY-MM-DD" safely (local date in Asia/Manila)
+  const parseISODate = (dateString) => {
+    if (!dateString) return null;
+    const [y, m, d] = dateString.split("-").map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(y, m - 1, d);
+  };
+
+  // Helper: get current date in Asia/Manila (no time portion)
+  const getManilaDate = () => {
+    const now = new Date();
+    const manilaString = now.toLocaleString("en-PH", {
+      timeZone: "Asia/Manila",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+
+    const [month, day, year] = manilaString.split("/");
+    return new Date(`${year}-${month}-${day}`);
+  };
+
+  // Calculate age
+  const calculateAge = (birthDateString) => {
+    const birthDate = parseISODate(birthDateString);
+    if (!birthDate) return "";
+
+    const today = getManilaDate();
+
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    const dayDiff = today.getDate() - birthDate.getDate();
+
+    if (monthDiff < 0 || (monthDiff === 0 && dayDiff < 0)) {
+      age--;
+    }
+
+    return age < 0 ? "" : age;
+  };
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setForm((prev) => {
+      if (name === "birthdate") {
+        return {
+          ...prev,
+          birthdate: value,
+          age: calculateAge(value)
+        };
+      }
+
+      return { ...prev, [name]: value };
+    });
+  };
 
   const handleRequestChange = (e) => {
     const { name, value } = e.target;
@@ -305,6 +395,8 @@ const ResidentsPage = () => {
       try {
         const res = await api.get("/auth/me");
         setMyRole(res.data.role);
+        setMyData(res.data);
+
       } catch (err) {
         console.error(err);
         showSnackbar("Failed to get my role", "error");
@@ -436,7 +528,14 @@ const ResidentsPage = () => {
                   </TextField>
                 </Grid>
                 <Grid item xs={12} md={1}>
-                  <TextField label="Age" name="age" value={form.age} onChange={handleChange} fullWidth />
+                  <TextField
+                    label="Age"
+                    name="age"
+                    value={form.age}
+                    fullWidth
+                    InputProps={{ readOnly: true }}
+                  />
+
                 </Grid>
                 <Grid item xs={12} md={1.5}>
                   <TextField
@@ -677,6 +776,7 @@ const ResidentsPage = () => {
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Voters</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2}>Precint No</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} colSpan={2} align='center'>Contact In Case of Emergency</TableCell>
+                  <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2} align='center'>Status</TableCell>
                   <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }} rowSpan={2} align="center">Actions</TableCell>
                 </TableRow>
                 <TableRow>
@@ -750,17 +850,68 @@ const ResidentsPage = () => {
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{r.precint_no}</TableCell>
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{r.fullname_emergency || ''}</TableCell>
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{r.contact_no_emergency || ''}</TableCell>
+                    <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{Number(r.status) === 1 ? "Alive" : "Deceased"}</TableCell>
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }} align="center">
                       <Button
                         variant="contained"
                         size="small"
                         sx={{ width: "80px", mb: 1 }}
-                        disabled={myRole === "User"}
-                        onClick={() => setPreview(r)}
+                        onClick={async () => {
+
+                          // ONLY SUPERADMIN can bypass approval
+                          if (myRole === "SuperAdmin") {
+                            setPreview(r);
+                            return;
+                          }
+
+                          // Everyone else MUST be approved first (Admin & User)
+                          const res = await api.get(`/can-print/${r.id}`);
+
+
+                          if (res.data.allowed) {
+                            setPreview(r);
+                          } else {
+                            showSnackbar("Request is NOT approved yet!", "error");
+                          }
+                        }}
+
                       >
                         View ID
                       </Button>
 
+
+                      {/* USER REQUEST AREA */}
+                      {myRole === "User" && (
+                        <>
+                          <Button
+                            size="small"
+                            sx={{ backgroundColor: "orange", color: "white", width: "80px", mb: 1 }}
+                            onClick={() => sendPrintRequest(r.id)}
+                          >
+                            Request
+                          </Button>
+
+                          <Button
+                            size="small"
+                            sx={{ backgroundColor: "blue", color: "white", width: "80px" }}
+                            onClick={() => checkPrintStatus(r.id)}
+                          >
+                            Check
+                          </Button>
+
+                          {printStatus[r.id]?.allowed ? (
+                            <Typography color="green" fontSize={12}>
+                              Approved — Valid Until: {new Date(printStatus[r.id].expires_at).toLocaleDateString()}
+                            </Typography>
+                          ) : (
+                            <Typography color="red" fontSize={12}>
+                              Not Approved Yet
+                            </Typography>
+                          )}
+                        </>
+                      )}
+
+                      {/* EDIT BUTTON */}
                       <Button
                         size="small"
                         disabled={myRole === "User"}
@@ -951,9 +1102,10 @@ const ResidentsPage = () => {
                   label="Age"
                   name="age"
                   value={editData.age || ''}
-                  onChange={handleEditChange}
                   fullWidth
+                  InputProps={{ readOnly: true }}
                 />
+
               </Grid>
               <Grid item xs={12} md={3}>
                 <TextField
@@ -1057,6 +1209,20 @@ const ResidentsPage = () => {
                     fullWidth
                   />
                 </Box>
+              </Grid>
+              <Grid item xs={12} md={3}>
+                <TextField
+                  select
+                  label="Residents/Non-Residents Status"
+                  name="status"
+                  style={{ width: "150px" }}
+                  value={editData.status}
+                  onChange={handleEditChange}
+                  fullWidth
+                >
+                  <MenuItem value={1}>Alive</MenuItem>
+                  <MenuItem value={0}>Deceased</MenuItem>
+                </TextField>
               </Grid>
             </Grid>
           )}

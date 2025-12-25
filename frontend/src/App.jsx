@@ -42,6 +42,7 @@ import OfficialsPage from "./pages/OfficialsPage";
 import Settings from "./components/Settings";
 import ResidentIDCard from "./pages/ResidentIDCard";
 import CalendarPage from "./pages/CalendarPage";
+import RequestPanel from "./pages/RequestPanel";
 
 //========= Appbar Items (If the user is not login) ============
 import AboutUs from "./components/AboutUs";
@@ -116,16 +117,19 @@ export default function App() {
     fetchSettings();
   }, []);
 
-  const fetchUser = async () => {
+ const fetchUser = async () => {
     try {
       const res = await api.get("/auth/me");
       setUser(res.data);
       localStorage.setItem("user", JSON.stringify(res.data));
     } catch (err) {
-      console.error("Failed to fetch user:", err);
+      if (err.response?.status === 401) {
+        handleLogout();
+      } else {
+        console.error("Failed to fetch user:", err);
+      }
     }
   };
-
 
   useEffect(() => {
     if (!token) return;
@@ -150,7 +154,7 @@ export default function App() {
   };
 
   const canAccess = (key) => user?.page_access?.includes(key);
-
+  
   const renderPage = () => {
     if (!canAccess(page)) {
       return <Typography>You do not have access to this page.</Typography>;
@@ -172,6 +176,8 @@ export default function App() {
         return <OfficialsPage />;
       case "calendarpage":
         return <CalendarPage />;
+      case "requestpanel":
+        return <RequestPanel />;
       case "adminsecuritysettings":
         return <AdminSecuritySettings />;
       case "settings":
@@ -460,7 +466,9 @@ export default function App() {
               { text: "Certificates", icon: <ReceiptIcon />, page: "certificates" },
               { text: "Officials", icon: <GroupsIcon />, page: "officials" },
               { text: "Events", icon: <CalendarIcon />, page: "calendarpage" },
+              { text: "Request Panel", icon: <AccountCircleIcon />, page: "requestpanel" },
               { text: "Barangay Profile", icon: <AccountCircleIcon />, page: "settings" },
+
               { text: "Settings", icon: <SettingsIcon />, page: "adminsecuritysettings" },
             ].map((item) => {
               if (!user?.page_access?.includes(item.page)) return null;

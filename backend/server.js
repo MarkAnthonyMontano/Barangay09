@@ -16,7 +16,7 @@ const app = express();
 app.use(cors({
   origin: [
     "http://localhost:5173",
-    "https://192.168.84.55:5173"
+    "https://192.168.1.5:5173"
   ],
   credentials: true
 }));
@@ -340,7 +340,7 @@ app.post("/api/auth/verify-otp", async (req, res) => {
 });
 
 const PAGE_ACCESS = [
-  { key: 'dashboard', label: 'Dashboard'},
+  { key: 'dashboard', label: 'Dashboard' },
   { key: 'residents', label: 'Residents' },
   { key: 'households', label: 'Households' },
   { key: 'incidents', label: 'Incidents' },
@@ -349,7 +349,7 @@ const PAGE_ACCESS = [
   { key: 'officials', label: 'Officials' },
   { key: 'calendarpage', label: 'Calendar' },
   { key: 'settings', label: 'Barangay Profile' },
-  { key: 'adminsecuritysettings', label: 'Settings'},
+  { key: 'adminsecuritysettings', label: 'Settings' },
   { key: 'residentidcard', label: 'Resident ID Card' },
 ];
 
@@ -455,7 +455,7 @@ app.post("/api/auth/login", async (req, res) => {
       page_access: pageAccess,
     };
 
-    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "8h" });
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "1h" });
 
     res.json({
       token,
@@ -472,7 +472,7 @@ app.post("/api/auth/login", async (req, res) => {
 // POST /api/auth/register
 app.post('/api/auth/register', verifyToken, async (req, res) => {
   try {
-    const {official_id,username,password,full_name,role,require_otp,page_access = []} = req.body;
+    const { official_id, username, password, full_name, role, require_otp, page_access = [] } = req.body;
 
     // Validation
     if (!official_id || !username || !password || !full_name) {
@@ -800,7 +800,8 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
       is_voters,
       precint_no,
       fullname_emergency,
-      contact_no_emergency
+      contact_no_emergency,
+      status
     } = req.body;
 
     if (!last_name || !first_name || !sex) {
@@ -810,15 +811,15 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
     }
 
     const profile_picture = req.file
-    ? `/uploads/profile_pictures/${req.file.filename}`
-    : null;
+      ? `/uploads/profile_pictures/${req.file.filename}`
+      : null;
 
     const result = await query(
       `INSERT INTO residents
       (profile_picture, last_name, first_name, middle_name, suffix, sex, age, birthdate,
         civil_status, work, monthly_income, contact_no, purok, address, is_voters, precint_no,
-        fullname_emergency, contact_no_emergency)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        fullname_emergency, contact_no_emergency, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         profile_picture,
         last_name,
@@ -837,7 +838,8 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
         is_voters ?? 0,
         precint_no,
         fullname_emergency,
-        contact_no_emergency
+        contact_no_emergency,
+        status
       ]
     );
 
@@ -852,6 +854,7 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
   }
 });
 
+// PUT /api/residents/:id - update (protected)
 // PUT /api/residents/:id - update (protected)
 app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (req, res) => {
   try {
@@ -873,7 +876,8 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
       is_voters,
       precint_no,
       fullname_emergency,
-      contact_no_emergency
+      contact_no_emergency,
+      status,
     } = req.body;
 
     const profile_picture = req.file
@@ -884,7 +888,7 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
       `UPDATE residents
        SET profile_picture = ?, last_name = ?, first_name = ?, middle_name = ?, suffix = ?,
            sex = ?, age = ?, birthdate = ?, civil_status = ?, work = ?, monthly_income = ?, contact_no = ?, 
-           purok = ?, address = ?, is_voters = ?, precint_no = ?, fullname_emergency = ?, contact_no_emergency = ?
+           purok = ?, address = ?, is_voters = ?, precint_no = ?, fullname_emergency = ?, contact_no_emergency = ?, status = ?
        WHERE id = ?`,
       [
         profile_picture,
@@ -905,6 +909,7 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
         precint_no,
         fullname_emergency,
         contact_no_emergency,
+        status ?? 1,
         id,
       ]
     );
@@ -1285,7 +1290,7 @@ app.get('/api/services/:id/beneficiaries', async (req, res) => {
 app.post('/api/services/:id/beneficiaries', verifyToken, async (req, res) => {
   try {
     const serviceId = req.params.id;
-    const {resident_id,fullname,address,birthdate,age,civil_status,work,monthly_income,is_voter,contact_no,notes} = req.body;
+    const { resident_id, fullname, address, birthdate, age, civil_status, work, monthly_income, is_voter, contact_no, notes } = req.body;
 
     if (!resident_id) {
       return res
@@ -1319,18 +1324,18 @@ app.post('/api/services/:id/beneficiaries', verifyToken, async (req, res) => {
 });
 
 app.delete('/api/services/:id', verifyToken, async (req, res) => {
-  try{
+  try {
     const serviceId = req.params.id;
 
     const ifHasBeneficiary = await query('SELECT service_id FROM service_beneficiaries WHERE service_id = ?', [serviceId]);
 
-    if(ifHasBeneficiary.length > 0) {
-      return res.status(400).json({message: "Deleting service failed. Make sure it has no beneficiaries."})
+    if (ifHasBeneficiary.length > 0) {
+      return res.status(400).json({ message: "Deleting service failed. Make sure it has no beneficiaries." })
     }
 
     await query("DELETE FROM services WHERE id = ?", [serviceId]);
-    res.json({message: "Delete Successfully"})
-  } catch(err) {
+    res.json({ message: "Delete Successfully" })
+  } catch (err) {
     console.error('Error deleting beneficiary:');
     res.status(500).json({ message: 'Error Deleting Service', err });
   }
@@ -1342,7 +1347,7 @@ app.put('/api/services/:id/beneficiaries/:beneficiaryId', verifyToken, async (re
     const serviceId = req.params.id;
     const beneficiaryId = req.params.beneficiaryId;
 
-    const {resident_id, fullname, address, birthdate, age, civil_status, work, monthly_income, is_voter, contact_no, notes} = req.body;
+    const { resident_id, fullname, address, birthdate, age, civil_status, work, monthly_income, is_voter, contact_no, notes } = req.body;
 
     if (!resident_id) {
       return res.status(400).json({ message: 'resident_id is required' });
@@ -1388,7 +1393,7 @@ app.put('/api/services/:id/beneficiaries/:beneficiaryId', verifyToken, async (re
 // DELETE /api/services/:id/beneficiaries/:id
 app.delete('/api/services/:serviceID/beneficiaries/:beneficiaryID', async (req, res) => {
   try {
-    const {serviceID, beneficiaryID} = req.params;
+    const { serviceID, beneficiaryID } = req.params;
 
     await query(
       `DELETE FROM service_beneficiaries WHERE service_id = ? AND resident_id = ?`,
@@ -1790,6 +1795,348 @@ app.post("/api/user/otp-setting", verifyToken, async (req, res) => {
   }
 });
 
+
+
+
+app.post("/api/request-print", verifyToken, async (req, res) => {
+  const { resident_id } = req.body;
+
+  await pool.query(
+    `INSERT INTO print_requests (resident_id, requested_by, status)
+     VALUES (?, ?, 'pending')`,
+    [resident_id, req.user.id]
+  );
+
+  res.json({ message: "Request submitted successfully" });
+});
+
+
+
+
+
+const sendMail = async (to, subject, text) => {
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS,
+    },
+  });
+
+  await transporter.sendMail({
+    from: `"Barangay System" <${process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    text,
+  });
+};
+
+app.get("/api/admin/print-requests/pending", verifyToken, async (req, res) => {
+  try {
+    const rows = await query(`
+      SELECT 
+        pr.id,
+        r.first_name,
+        r.last_name,
+        u.full_name AS requester_name
+      FROM print_requests pr
+      JOIN residents r ON r.id = pr.resident_id
+      JOIN users u ON u.id = pr.requested_by
+      WHERE pr.status = 'pending'
+      ORDER BY pr.created_at DESC
+    `);
+
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ message: "Failed to fetch pending" });
+  }
+});
+
+app.get("/api/admin/print-requests/approved", verifyToken, async (req, res) => {
+  try {
+    const rows = await query(`
+      SELECT 
+        pr.id,
+        r.first_name,
+        r.last_name,
+        u.full_name AS requester_name,
+        pr.approved_at,
+        DATEDIFF(pr.expires_at, CURDATE()) AS days_left
+      FROM print_requests pr
+      JOIN residents r ON r.id = pr.resident_id
+      JOIN users u ON u.id = pr.requested_by
+      WHERE pr.status = 'approved'
+      ORDER BY pr.approved_at DESC
+    `);
+
+    res.json(rows);
+  } catch {
+    res.status(500).json({ message: "Failed to fetch approved history" });
+  }
+});
+
+app.get("/api/admin/print-requests/rejected", verifyToken, async (req, res) => {
+  try {
+    const rows = await query(`
+      SELECT 
+        pr.id,
+        r.first_name,
+        r.last_name,
+        u.full_name AS requester_name,
+        pr.approved_at
+      FROM print_requests pr
+      JOIN residents r ON r.id = pr.resident_id
+      JOIN users u ON u.id = pr.requested_by
+      WHERE pr.status = 'rejected'
+      ORDER BY pr.approved_at DESC
+    `);
+
+    res.json(rows);
+  } catch {
+    res.status(500).json({ message: "Failed to fetch rejected history" });
+  }
+});
+
+app.delete("/api/admin/print-requests/approved", verifyToken, async (req, res) => {
+  if (req.user.role !== "SuperAdmin")
+    return res.status(403).json({ message: "Unauthorized" });
+
+  await query(`DELETE FROM print_requests WHERE status = 'approved'`);
+  res.json({ message: "Approved history deleted" });
+});
+
+app.delete("/api/admin/print-requests/rejected", verifyToken, async (req, res) => {
+  if (req.user.role !== "SuperAdmin")
+    return res.status(403).json({ message: "Unauthorized" });
+
+  await query(`DELETE FROM print_requests WHERE status = 'rejected'`);
+  res.json({ message: "Rejected history deleted" });
+});
+
+
+
+app.get("/api/admin/print-requests/history", verifyToken, async (req, res) => {
+  try {
+    const rows = await query(`
+      SELECT 
+        pr.id,
+        pr.status,
+        pr.approved_at,
+        pr.expires_at,
+        r.first_name,
+        r.last_name,
+        u.full_name AS requester_name,
+        CASE
+          WHEN pr.expires_at IS NULL THEN NULL
+          ELSE DATEDIFF(pr.expires_at, CURDATE())
+        END AS days_left
+      FROM print_requests pr
+      JOIN residents r ON r.id = pr.resident_id
+      JOIN users u ON u.id = pr.requested_by
+      WHERE pr.status IN ('approved','rejected')
+      ORDER BY pr.approved_at DESC
+    `);
+
+    res.json(rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to fetch history" });
+  }
+});
+
+app.delete("/api/admin/print-requests/history", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== "SuperAdmin") {
+      return res.status(403).json({ message: "Unauthorized" });
+    }
+
+    await query(`
+      DELETE FROM print_requests
+      WHERE status IN ('approved','rejected')
+    `);
+
+    res.json({ message: "History cleared successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to clear history" });
+  }
+});
+
+
+
+app.put("/api/admin/print-requests/:id", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== "SuperAdmin") {
+      return res.status(403).json({ message: "Unauthorized" });
+    }
+
+    const { status } = req.body;
+    const { id } = req.params;
+
+    if (!["approved", "rejected"].includes(status)) {
+      return res.status(400).json({ message: "Invalid status" });
+    }
+
+    const approvedAt = status === "approved" ? new Date() : null;
+    const expiresAt =
+      status === "approved"
+        ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        : null;
+
+    // UPDATE REQUEST
+    await query(
+      `UPDATE print_requests
+       SET status = ?, approved_at = ?, expires_at = ?
+       WHERE id = ?`,
+      [status, approvedAt, expiresAt, id]
+    );
+
+    // GET EMAIL
+    const rows = await query(
+      `SELECT u.username
+       FROM print_requests pr
+       JOIN users u ON pr.requested_by = u.id
+       WHERE pr.id = ?`,
+      [id]
+    );
+
+    const request = rows[0];
+
+    if (request && request.username) {
+      await sendMail(
+        request.username,
+        status === "approved"
+          ? "Your Print Request Has Been Approved"
+          : "Your Print Request Was Rejected",
+        status === "approved"
+          ? "Your request has been approved. Printing Barangay ID is only valid for 7 days."
+          : "Sorry, your request for printing Barangay ID was rejected."
+      );
+    }
+
+    res.json({ message: "Status updated successfully" });
+  } catch (err) {
+    console.error("Update print request error:", err);
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+
+app.get("/api/admin/print-requests", verifyToken, async (req, res) => {
+  try {
+    const rows = await query(
+      `SELECT 
+        pr.id,
+        pr.status,
+        pr.created_at,
+        r.first_name,
+        r.last_name,
+        u.full_name AS requester_name,
+        CASE
+          WHEN pr.expires_at IS NULL THEN NULL
+          ELSE DATEDIFF(pr.expires_at, CURDATE())
+        END AS days_left
+       FROM print_requests pr
+       JOIN residents r ON r.id = pr.resident_id
+       JOIN users u ON u.id = pr.requested_by
+       ORDER BY pr.created_at DESC`
+    );
+
+    res.json(rows);
+  } catch (err) {
+    console.error("Fetch print requests error:", err);
+    res.status(500).json({ message: "Failed to fetch print requests" });
+  }
+});
+
+app.get("/api/can-print/:resident_id", verifyToken, async (req, res) => {
+  const { resident_id } = req.params;
+
+  const [[row]] = await pool.query(
+    `SELECT *
+     FROM print_requests
+     WHERE resident_id = ?
+       AND requested_by = ?
+       AND status = 'approved'
+       AND expires_at > NOW()`,
+    [resident_id, req.user.id]
+  );
+
+  if (!row) {
+    return res.json({ allowed: false });
+  }
+
+  res.json({ allowed: true, expires_at: row.expires_at });
+});
+
+// ===================== CERTIFICATE TEMPLATES =====================
+
+// Get certificate template by code
+app.get("/api/certificate-templates/:code", verifyToken, async (req, res) => {
+  try {
+    const { code } = req.params;
+
+    const [rows] = await pool.query(
+      `SELECT template_id, template_code, template_name, body_html
+       FROM certificate_templates
+       WHERE template_code = ?`,
+      [code]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "Certificate template not found" });
+    }
+
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("Get template error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+app.post("/api/certificate-templates", verifyToken, async (req, res) => {
+  try {
+    const { template_code, template_name, body_html } = req.body;
+
+    if (!template_code || !template_name || !body_html) {
+      return res.status(400).json({ message: "Missing required fields" });
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO certificate_templates
+       (template_code, template_name, body_html)
+       VALUES (?, ?, ?)`,
+      [template_code, template_name, body_html]
+    );
+
+    res.status(201).json({
+      message: "Certificate template created",
+      template_id: result.insertId,
+    });
+  } catch (err) {
+    console.error("Create template error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+
+app.put("/api/certificate-templates/:id", verifyToken, async (req, res) => {
+  console.log("PUT HIT");
+  console.log("PARAM ID:", req.params.id);
+  console.log("BODY:", req.body);
+
+  const { id } = req.params;
+  const { body_html } = req.body;
+
+  const [result] = await pool.query(
+    `UPDATE certificate_templates SET body_html = ? WHERE template_id = ?`,
+    [body_html, id]
+  );
+
+  console.log("AFFECTED ROWS:", result.affectedRows);
+
+  res.json({ affectedRows: result.affectedRows });
+});
 
 
 

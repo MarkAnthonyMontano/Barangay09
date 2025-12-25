@@ -17,6 +17,8 @@ import {
   TableHead,
   TableRow,
   TableCell,
+  Dialog,
+  Snackbar
 
 } from '@mui/material';
 import api from '../api';
@@ -32,6 +34,8 @@ import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import API_BASE_URL from '../ApiConfig';
 import CloseIcon from "@mui/icons-material/Close";
 import IconButton from "@mui/material/IconButton";
+import ReactQuill from "react-quill";
+import "react-quill/dist/quill.snow.css";
 
 
 const API_ROOT = `${API_BASE_URL}`;
@@ -40,8 +44,8 @@ const API_ROOT = `${API_BASE_URL}`;
 const CERTIFICATE_TYPES = [
   { value: 'indigency', label: 'Certificate of Indigency' },
   { value: 'barangay_indigency', label: 'Barangay Certificate of Indigency' },
-  { value: 'indigency_minor', label: 'Certificate of Indigency' },
-  { value: 'indigency_legal_age', label: 'Certificate of Indigency' },
+  { value: 'indigency_minor', label: 'Certificate of Indigency For Minor' },
+  { value: 'indigency_legal_age', label: 'Certificate of Indigency For Legal Age' },
   { value: 'residency', label: 'Barangay Certificate of Residency' },
   { value: 'barangay_certificate', label: 'Barangay Certification' },
   { value: 'business_permit', label: 'Business Permit' },
@@ -118,6 +122,11 @@ const CertificatesPage = () => {
 
   const [residentAddress, setResidentAddress] = useState("");
 
+  const [certTextStyle, setCertTextStyle] = useState({
+    fontWeight: "bold",
+    textDecoration: "underline",
+    color: "#000000",
+  });
 
   const isRA11261 = selectedCertificate === "ra_11261";
 
@@ -128,9 +137,15 @@ const CertificatesPage = () => {
 
   const isCustom = certType === "custom";
 
+  const normalizedCertType =
+    certType === "indigency_minor" || certType === "indigency_legal_age"
+      ? "indigency"
+      : certType;
+
   const mainTitle = isCustom
     ? customCert
-    : CERTIFICATE_TYPES.find(c => c.value === certType)?.label || "";
+    : CERTIFICATE_TYPES.find(c => c.value === normalizedCertType)?.label || "";
+
 
   const isCustomSubtitle = subtitleType === 'custom';
 
@@ -378,45 +393,48 @@ const CertificatesPage = () => {
       return;
     }
 
-    // Collect all pages you want in the PDF
-    const pages = document.querySelectorAll(".print-page");
+    try {
+      // GENERATE PDF ONLY (NO API / NO DB SAVE)
+      const pages = document.querySelectorAll(".print-page");
 
-    const pdf = new jsPDF("p", "mm", "a4");
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = pdf.internal.pageSize.getHeight();
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pdfWidth = pdf.internal.pageSize.getWidth();
 
-    for (let i = 0; i < pages.length; i++) {
-      const element = pages[i];
+      for (let i = 0; i < pages.length; i++) {
+        const element = pages[i];
 
-      // Temporarily remove borders/shadows
-      const originalBorder = element.style.border;
-      const originalShadow = element.style.boxShadow;
-      element.style.border = "none";
-      element.style.boxShadow = "none";
+        const originalBorder = element.style.border;
+        const originalShadow = element.style.boxShadow;
 
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-      });
+        // Remove borders/shadows for clean print
+        element.style.border = "none";
+        element.style.boxShadow = "none";
 
-      // Restore borders/shadows
-      element.style.border = originalBorder;
-      element.style.boxShadow = originalShadow;
+        const canvas = await html2canvas(element, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+        });
 
-      const imgData = canvas.toDataURL("image/png");
-      const imgProps = pdf.getImageProperties(imgData);
+        // Restore styles
+        element.style.border = originalBorder;
+        element.style.boxShadow = originalShadow;
 
-      // Calculate height based on PDF width
-      const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
+        const imgData = canvas.toDataURL("image/png");
+        const imgProps = pdf.getImageProperties(imgData);
+        const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
 
-      // Add new page if not the first
-      if (i > 0) pdf.addPage();
+        if (i > 0) pdf.addPage();
 
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, imgHeight);
+        pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, imgHeight);
+      }
+
+      pdf.save("barangay_certificate.pdf");
+
+    } catch (err) {
+      console.error("Generate PDF error:", err);
+      setError("Failed to generate certificate. Please try again.");
     }
-
-    pdf.save("barangay_certificate.pdf");
   };
 
 
@@ -428,6 +446,139 @@ const CertificatesPage = () => {
     }
   }, [selectedResident]);
 
+  const [myRole, setMyRole] = useState("");
+
+  useEffect(() => {
+    const fetchMyRole = async () => {
+      try {
+        const res = await api.get("/auth/me");
+        setMyRole(res.data.role);
+        setMyData(res.data);
+
+      } catch (err) {
+        console.error(err);
+        showSnackbar("Failed to get my role", "error");
+      }
+    };
+
+    fetchMyRole();
+  }, []);
+
+
+  const [editorOpen, setEditorOpen] = useState(false);
+
+
+  const formatIssuedDateHTML = (date) => {
+    if (!date) return "";
+
+    const d = new Date(date);
+    const day = d.getDate();
+
+    const ordinal =
+      day % 10 === 1 && day !== 11 ? "st" :
+        day % 10 === 2 && day !== 12 ? "nd" :
+          day % 10 === 3 && day !== 13 ? "rd" : "th";
+
+    const month = d.toLocaleString("en-US", { month: "long" });
+    const year = d.getFullYear();
+
+    return `
+    ${day}<sup style="font-size:0.6em; vertical-align:super;">${ordinal}</sup>
+    day of ${month}, ${year}
+  `;
+  };
+
+  const [certificateBody, setCertificateBody] = useState("");
+  const [isManuallyEdited, setIsManuallyEdited] = useState(false);
+
+  useEffect(() => {
+    if (!isManuallyEdited) {
+      setCertificateBody(generateDefaultCertificateBody());
+    }
+  }, [
+    selectedResident,
+    residentAddress,
+    purpose,
+    issueDate,
+    barangayName,
+    municipality,
+    province
+  ]);
+
+
+  const handleBodyEdit = (html) => {
+    setIsManuallyEdited(true);
+    setCertificateBody(html);
+  };
+
+
+  const generateDefaultCertificateBody = () => {
+    return `
+    <p style="margin-bottom:16px;font-size:20px;">
+      To Whom It May Concern:
+    </p>
+
+    <p style="text-align:justify;margin-bottom:16px;font-size:20px;text-indent:45px;">
+      This is to certify that
+      <b><u>${buildFullName(selectedResident)?.toUpperCase() || "FULL NAME"}</u></b>,
+      of legal age, is a bona fide resident of this Barangay with an actual residential
+      address located at
+      <b><u>${residentAddress || "ADDRESS"}</u></b>,
+      is known to be an indigent member of this Barangay.
+    </p>
+
+    <p style="text-align:justify;margin-bottom:16px;font-size:20px;text-indent:45px;">
+      The aforementioned person requested this certificate in order to fulfill his/her
+      need for
+      <b><u>${purpose || "PURPOSE"}</u></b>.
+    </p>
+
+    <p style="text-align:justify;margin-bottom:16px;font-size:20px;text-indent:45px;">
+      Issued this
+      <b><u>${formatIssuedDateHTML(issueDate)}</u></b>
+      at Barangay ${barangayName}, ${municipality}, ${province}.
+    </p>
+  `;
+  };
+
+const [templateId, setTemplateId] = useState(null);
+
+useEffect(() => {
+  const loadTemplate = async () => {
+    const res = await api.get("/certificate-templates/INDIGENCY");
+
+    console.log("TEMPLATE:", res.data);
+
+    setTemplateId(res.data.template_id); // 🔥 REQUIRED
+    setCertificateBody(res.data.body_html);
+  };
+
+  loadTemplate();
+}, []);
+
+
+ const saveTemplate = async () => {
+  console.log("SAVE CLICKED", templateId);
+
+  await api.put(`/certificate-templates/${templateId}`, {
+    body_html: certificateBody,
+  });
+
+  alert("SAVED");
+};
+
+
+
+
+  const openEditor = () => {
+    setIsManuallyEdited(true);
+    setEditorOpen(true);
+  };
+
+  const handleEditorChange = (html) => {
+    setIsManuallyEdited(true);
+    setCertificateBody(html);
+  };
 
 
 
@@ -535,6 +686,55 @@ const CertificatesPage = () => {
       </Box>
     </Modal>
   );
+
+
+  const editorToolbar = [
+    [{ size: [] }],
+    ["bold", "italic", "underline"],
+    [{ color: [] }],
+    [{ align: [] }],
+    ["clean"],
+  ];
+
+  const CertificateEditorDialog = (
+    <Modal open={editorOpen} onClose={() => setEditorOpen(false)}>
+      <Box
+        sx={{
+          position: "absolute",
+          top: "50%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          width: "70%",
+          bgcolor: "white",
+          p: 3,
+          borderRadius: 2,
+        }}
+      >
+        <Typography variant="h6" mb={2}>
+          Edit Certificate Content
+        </Typography>
+
+        <ReactQuill
+          value={certificateBody}
+          onChange={(html) => {
+            setIsManuallyEdited(true);
+            setCertificateBody(html);
+          }}
+
+          modules={{ toolbar: editorToolbar }}
+          style={{ height: "300px", marginBottom: "40px" }}
+        />
+
+        <Box sx={{ textAlign: "right", mt: 2 }}>
+          <Button variant="contained" onClick={saveTemplate}>
+            Save
+          </Button>
+
+        </Box>
+      </Box>
+    </Modal>
+  );
+
 
 
   return (
@@ -1111,6 +1311,14 @@ const CertificatesPage = () => {
             sx={{ mt: 3, py: 1.5, width: "250px", ml: 2 }}
           >
             Print Certificate Form
+          </Button>
+
+          <Button
+            variant="contained"
+            sx={{ mt: 3, py: 1.5, width: "250px", ml: 2 }}
+            onClick={openEditor}
+          >
+            Edit Certificate Text
           </Button>
 
         </Card>
@@ -1826,89 +2034,19 @@ const CertificatesPage = () => {
                         </p>
                       </>
                     ) : (
-                      <>
-                        <p style={{ marginBottom: "16px", fontSize: "20px" }}>To Whom It May Concern:</p>
+                      <Box
+                        sx={{
+                          mt: 2,
+                          fontSize: "19px",
+                          fontFamily: "Times New Roman",
+                          lineHeight: 1.7,
+                          marginLeft: 6,
+                        }}
+                        dangerouslySetInnerHTML={{
+                          __html: certificateBody,
+                        }}
+                      />
 
-                        <p
-                          style={{
-                            textAlign: "justify",
-                            marginBottom: "16px",
-                            fontSize: "20px",
-                            textIndent: "45px",
-                          }}
-                        >
-                          This is to certify that
-                          <span style={{ fontWeight: "bold", textDecoration: "underline" }}>
-                            {" "}{buildFullName(selectedResident)?.toUpperCase()}
-                          </span>, of legal age, is a bona fide resident of this Barangay
-                          with an actual residential address located at
-                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
-                            {" "}{selectedResident?.address}
-                          </span>,{" "}
-                          {isBarangayIndigency
-                            ? "is one of the indigents of this Barangay."
-                            : "is known to be an indigent member of this Barangay."}
-                        </p>
-
-                        <p
-                          style={{
-                            textAlign: "justify",
-                            marginBottom: "16px",
-                            fontSize: "20px",
-                            textIndent: "45px",
-                          }}
-                        >
-                          The aforementioned person requested this certificate in
-                          order to fulfill his/her need for
-                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
-                            {" "}{purpose || ""}
-                          </span>.
-                        </p>
-
-                        <p
-                          style={{
-                            textAlign: "justify",
-                            marginBottom: "16px",
-                            fontSize: "20px",
-                            textIndent: "45px",
-                          }}
-                        >
-                          Issued this
-                          <span style={{ textDecoration: "underline", fontWeight: "bold" }}>
-                            {" "}
-                            {(() => {
-                              const d = new Date(issueDate);
-                              const day = d.getDate();
-                              const ordinal =
-                                day % 10 === 1 && day !== 11
-                                  ? "st"
-                                  : day % 10 === 2 && day !== 12
-                                    ? "nd"
-                                    : day % 10 === 3 && day !== 13
-                                      ? "rd"
-                                      : "th";
-                              const month = d.toLocaleString("en-US", { month: "long" });
-                              const year = d.getFullYear();
-                              return (
-                                <>
-                                  {day}
-                                  <sup
-                                    style={{
-                                      fontSize: "0.6em",
-                                      verticalAlign: "super",
-                                      marginLeft: "1px",
-                                    }}
-                                  >
-                                    {ordinal}
-                                  </sup>{" "}
-                                  day of {month}, {year}
-                                </>
-                              );
-                            })()}
-                          </span>{" "}
-                          at Barangay {barangayName}, {municipality}, {province}.
-                        </p>
-                      </>
                     )}
                   </Box>
 
@@ -3204,6 +3342,32 @@ const CertificatesPage = () => {
 
         </Box>
       </div>
+
+      <Dialog open={editorOpen} onClose={() => setEditorOpen(false)} maxWidth="md" fullWidth>
+        <Box sx={{ p: 3 }}>
+          <Typography variant="h6" mb={2}>
+            Edit Certificate Content
+          </Typography>
+
+          <ReactQuill
+            theme="snow"
+            value={certificateBody}
+            onChange={(html) => {
+              setIsManuallyEdited(true);
+              setCertificateBody(html);
+            }}
+            style={{ height: 300, marginBottom: 40 }}
+          />
+
+          <Box textAlign="right">
+            <Button variant="contained" onClick={() => setEditorOpen(false)}>
+              Save
+            </Button>
+          </Box>
+        </Box>
+      </Dialog>
+
+
 
     </Box >
 

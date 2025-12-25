@@ -189,13 +189,15 @@ const HouseholdsPage = () => {
     setEditData(null);
   };
 
-  const [myRole, setMyRole] = useState("");
-  
-  useEffect(() => {
+const [myRole, setMyRole] = useState("");
+
+useEffect(() => {
     const fetchMyRole = async () => {
       try {
         const res = await api.get("/auth/me");
         setMyRole(res.data.role);
+        setMyData(res.data);
+
       } catch (err) {
         console.error(err);
         showSnackbar("Failed to get my role", "error");
@@ -204,7 +206,6 @@ const HouseholdsPage = () => {
 
     fetchMyRole();
   }, []);
-
   return (
     <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}

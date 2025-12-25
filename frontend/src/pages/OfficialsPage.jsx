@@ -13,9 +13,11 @@ import {
   TableRow,
   TableCell,
   TableBody,
+  FormControlLabel,
   Dialog,
   DialogTitle,
   DialogContent,
+  Checkbox,
   DialogActions,
   MenuItem,
   IconButton,
@@ -39,7 +41,7 @@ const POSITIONS = [
 const API_ROOT = `${API_BASE_URL}`; // for signature images
 
 const PAGE_ACCESS = [
-  { key: 'dashboard', label: 'Dashboard'},
+  { key: 'dashboard', label: 'Dashboard' },
   { key: 'residents', label: 'Residents' },
   { key: 'households', label: 'Households' },
   { key: 'incidents', label: 'Incidents' },
@@ -48,7 +50,8 @@ const PAGE_ACCESS = [
   { key: 'officials', label: 'Officials' },
   { key: 'calendarpage', label: 'Calendar' },
   { key: 'settings', label: 'Barangay Profile' },
-  { key: 'adminsecuritysettings', label: 'Settings'},
+  { key: 'requestpanel', label: 'Request Panel' },
+  { key: 'adminsecuritysettings', label: 'Settings' },
   { key: 'residentidcard', label: 'Resident ID Card' },
 ];
 
@@ -736,13 +739,14 @@ const OfficialsPage = () => {
         onClose={() => setAccessDialogOpen(false)}
         maxWidth="sm"
         fullWidth
+       
       >
-        <DialogTitle sx={{ fontWeight: 700 }}>
+        <DialogTitle sx={{ fontWeight: 700, textAlign: 'center' }}>
           Grant System Access
         </DialogTitle>
 
         <DialogContent dividers>
-          <Grid container spacing={2} sx={{ mt: 1 }}>
+          <Grid  container spacing={2} sx={{ mt: 1,  }}>
 
             {/* Select Official */}
             <Grid item xs={12}>
@@ -750,6 +754,7 @@ const OfficialsPage = () => {
                 select
                 label="Select Official"
                 name="official_id"
+                sx={{width: "223px", height: "55px"}}
                 value={accessForm.official_id}
                 onChange={handleAccessChange}
                 fullWidth
@@ -768,6 +773,7 @@ const OfficialsPage = () => {
               <TextField
                 label="Full Name"
                 name="full_name"
+                 sx={{width: "223px", height: "55px"}}
                 value={accessForm.full_name}
                 onChange={handleAccessChange}
                 fullWidth
@@ -779,6 +785,7 @@ const OfficialsPage = () => {
               <TextField
                 label="Username"
                 name="username"
+                 sx={{width: "223px", height: "55px"}}
                 value={accessForm.username}
                 onChange={handleAccessChange}
                 fullWidth
@@ -786,19 +793,20 @@ const OfficialsPage = () => {
               />
             </Grid>
 
-            {/* Password */}
-            <Grid item xs={6}>
+            {/* Passwords */}
+            <Grid item xs={12} sm={6}>
               <TextField
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
                 name="password"
+                 sx={{width: "223px", height: "55px"}}
                 value={accessForm.password}
                 onChange={handleAccessChange}
                 fullWidth
                 required
                 InputProps={{
                   endAdornment: (
-                    <IconButton onClick={() => setShowPassword((p) => !p)}>
+                    <IconButton onClick={() => setShowPassword(p => !p)}>
                       {showPassword ? <VisibilityOff /> : <Visibility />}
                     </IconButton>
                   ),
@@ -806,19 +814,19 @@ const OfficialsPage = () => {
               />
             </Grid>
 
-            {/* Confirm Password */}
-            <Grid item xs={6}>
+            <Grid item xs={12} sm={6}>
               <TextField
                 label="Confirm Password"
                 type={showConfirmPassword ? 'text' : 'password'}
                 name="confirm_password"
+                 sx={{width: "223px", height: "55px"}}
                 value={accessForm.confirm_password}
                 onChange={handleAccessChange}
                 fullWidth
                 required
                 InputProps={{
                   endAdornment: (
-                    <IconButton onClick={() => setShowConfirmPassword((p) => !p)}>
+                    <IconButton onClick={() => setShowConfirmPassword(p => !p)}>
                       {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
                     </IconButton>
                   ),
@@ -832,6 +840,7 @@ const OfficialsPage = () => {
                 select
                 label="Role"
                 name="role"
+                 sx={{width: "223px", height: "55px"}}
                 value={accessForm.role}
                 onChange={handleAccessChange}
                 fullWidth
@@ -844,68 +853,73 @@ const OfficialsPage = () => {
 
             {/* Require OTP */}
             <Grid item xs={12}>
-              <Typography variant="subtitle2">
+              <Typography variant="subtitle2" gutterBottom>
                 Is OTP required?
               </Typography>
               <Box sx={{ display: 'flex', gap: 3 }}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={accessForm.require_otp === 1}
-                    onChange={() =>
-                      setAccessForm((p) => ({ ...p, require_otp: 1 }))
-                    }
-                  /> Yes
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={accessForm.require_otp === 0}
-                    onChange={() =>
-                      setAccessForm((p) => ({ ...p, require_otp: 0 }))
-                    }
-                  /> No
-                </label>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={accessForm.require_otp === 1}
+                      onChange={() => setAccessForm(p => ({ ...p, require_otp: 1 }))}
+                    />
+                  }
+                  label="Yes"
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={accessForm.require_otp === 0}
+                      onChange={() => setAccessForm(p => ({ ...p, require_otp: 0 }))}
+                    />
+                  }
+                  label="No"
+                />
               </Box>
             </Grid>
 
+            {/* Page Access */}
             <Grid item xs={12}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              <Typography variant="subtitle2" gutterBottom>
                 Page Access
               </Typography>
-
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                {PAGE_ACCESS.map((p) => (
-                  <label key={p.key}>
-                    <input
-                      type="checkbox"
-                      checked={accessForm.page_access.includes(p.key)}
-                      onChange={() => {
-                        setAccessForm((prev) => ({
-                          ...prev,
-                          page_access: prev.page_access.includes(p.key)
-                            ? prev.page_access.filter((k) => k !== p.key)
-                            : [...prev.page_access, p.key],
-                        }));
-                      }}
-                    />{' '}
-                    {p.label}
-                  </label>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' }, gap: 1 }}>
+                {PAGE_ACCESS.map(p => (
+                  <FormControlLabel
+                    key={p.key}
+                    control={
+                      <Checkbox
+                        checked={accessForm.page_access.includes(p.key)}
+                        onChange={() => {
+                          setAccessForm(prev => ({
+                            ...prev,
+                            page_access: prev.page_access.includes(p.key)
+                              ? prev.page_access.filter(k => k !== p.key)
+                              : [...prev.page_access, p.key],
+                          }));
+                        }}
+                      />
+                    }
+                    label={p.label}
+                  />
                 ))}
               </Box>
             </Grid>
 
+            {/* Error */}
             {accessError && (
               <Grid item xs={12}>
                 <Typography color="error">{accessError}</Typography>
               </Grid>
             )}
+
           </Grid>
         </DialogContent>
 
-        <DialogActions>
-          <Button onClick={() => setAccessDialogOpen(false)}>Cancel</Button>
+        <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
+          <Button onClick={() => setAccessDialogOpen(false)} color="secondary">
+            Cancel
+          </Button>
           <Button
             variant="contained"
             onClick={handleGrantAccess}
@@ -915,6 +929,7 @@ const OfficialsPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
 
     </Box>
 

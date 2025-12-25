@@ -15,7 +15,7 @@ export default defineConfig({
     // ✅ PROXY FIX (HTTPS frontend → HTTP backend)
     proxy: {
       "/api": {
-        target: "http://192.168.84.55:5000",
+        target: "http://192.168.1.5:5000",
         changeOrigin: true,
         secure: false,
       },
