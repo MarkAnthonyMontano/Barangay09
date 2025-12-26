@@ -18,7 +18,10 @@ import {
   TableRow,
   TableCell,
   Dialog,
-  Snackbar
+  Snackbar,
+  Alert,
+  DialogContent,
+  DialogActions
 
 } from '@mui/material';
 import api from '../api';
@@ -33,6 +36,7 @@ import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
 import SmartphoneIcon from "@mui/icons-material/Smartphone";
 import API_BASE_URL from '../ApiConfig';
 import CloseIcon from "@mui/icons-material/Close";
+import { useNavigate } from "react-router-dom";
 import IconButton from "@mui/material/IconButton";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
@@ -40,8 +44,8 @@ import "react-quill/dist/quill.snow.css";
 
 const API_ROOT = `${API_BASE_URL}`;
 
+export const CERTIFICATE_TYPES = [
 
-const CERTIFICATE_TYPES = [
   { value: 'indigency', label: 'Certificate of Indigency' },
   { value: 'barangay_indigency', label: 'Barangay Certificate of Indigency' },
   { value: 'indigency_minor', label: 'Certificate of Indigency For Minor' },
@@ -49,23 +53,16 @@ const CERTIFICATE_TYPES = [
   { value: 'residency', label: 'Barangay Certificate of Residency' },
   { value: 'barangay_certificate', label: 'Barangay Certification' },
   { value: 'business_permit', label: 'Business Permit' },
-
-  // 👇 Custom option
   { value: 'custom', label: 'Other (Specify)' },
 ];
 
-
-const CERTIFICATE_SUBTITLES = [
+export const CERTIFICATE_SUBTITLES = [
   { value: 'ra_11261', label: '(First Time Jobseekers Assistance Act – RA 11261)' },
   { value: 'ra_10968', label: 'Special Skills Training Program – RA 10968' },
   { value: 'ra_11230', label: 'Employment Facilitation Program – RA 11230' },
   { value: 'custom', label: 'Other (Specify)' },
 ];
 
-const certificateOptions = [
-  { value: "ra_11261", label: "(First Time Jobseekers Assistance Act – RA 11261)" },
-  { value: "barangay_certificate", label: "Barangay Certification" },
-];
 
 const oathStatements = [
   "That this is the first time that I will actively look for a job, and therefore requesting that a Barangay Certification be issued in my favor to avail the benefits of the law;",
@@ -81,6 +78,7 @@ const oathStatements = [
 
 
 const CertificatesPage = () => {
+  const navigate = useNavigate();
   const { settings } = useContext(SettingsContext);
   const previewRef = useRef(null);
   const [residents, setResidents] = useState([]);
@@ -187,7 +185,7 @@ const CertificatesPage = () => {
       window.location.protocol !== "https:" &&
       window.location.hostname !== "localhost"
     ) {
-      alert(
+      Snackbar(
         "Camera access requires HTTPS or localhost.\n\n" +
         "Please access this site using:\n" +
         "https://192.168.1.9:5173"
@@ -215,11 +213,11 @@ const CertificatesPage = () => {
       console.error("Camera error:", err);
 
       if (err.name === "NotAllowedError") {
-        alert("Camera permission denied. Please allow camera access.");
+        showSnackbar("Camera permission denied. Please allow camera access.");
       } else if (err.name === "NotFoundError") {
-        alert("No camera device found.");
+        showSnackbar("No camera device found.");
       } else {
-        alert("Unable to access camera.");
+        showSnackbar("Unable to access camera.");
       }
     }
   };
@@ -265,7 +263,7 @@ const CertificatesPage = () => {
         videoRef.current.srcObject = stream;
       }
     } catch (err) {
-      alert("Unable to access camera");
+      showSnackbar("Unable to access camera");
       console.error(err);
     }
   };
@@ -386,67 +384,8 @@ const CertificatesPage = () => {
       : `${API_ROOT}${captainOfficial.profile_img.startsWith("/") ? "" : "/"}${captainOfficial.profile_img}`
     : null;
 
-
-  const handleGeneratePdf = async () => {
-    if (!selectedResident) {
-      setError("Please select a resident.");
-      return;
-    }
-
-    try {
-      // GENERATE PDF ONLY (NO API / NO DB SAVE)
-      const pages = document.querySelectorAll(".print-page");
-
-      const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-
-      for (let i = 0; i < pages.length; i++) {
-        const element = pages[i];
-
-        const originalBorder = element.style.border;
-        const originalShadow = element.style.boxShadow;
-
-        // Remove borders/shadows for clean print
-        element.style.border = "none";
-        element.style.boxShadow = "none";
-
-        const canvas = await html2canvas(element, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-        });
-
-        // Restore styles
-        element.style.border = originalBorder;
-        element.style.boxShadow = originalShadow;
-
-        const imgData = canvas.toDataURL("image/png");
-        const imgProps = pdf.getImageProperties(imgData);
-        const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
-
-        if (i > 0) pdf.addPage();
-
-        pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, imgHeight);
-      }
-
-      pdf.save("barangay_certificate.pdf");
-
-    } catch (err) {
-      console.error("Generate PDF error:", err);
-      setError("Failed to generate certificate. Please try again.");
-    }
-  };
-
-
-  useEffect(() => {
-    if (selectedResident) {
-      setResidentAddress(selectedResident.address || "");
-    } else {
-      setResidentAddress("");
-    }
-  }, [selectedResident]);
-
   const [myRole, setMyRole] = useState("");
+  const [myData, setMyData] = useState(null);
 
   useEffect(() => {
     const fetchMyRole = async () => {
@@ -463,6 +402,151 @@ const CertificatesPage = () => {
 
     fetchMyRole();
   }, []);
+
+  const printRef = useRef(null);
+
+  const [canPrint, setCanPrint] = useState(false);
+  const [checkingPermission, setCheckingPermission] = useState(true);
+
+  useEffect(() => {
+    const checkPermission = async () => {
+      if (!selectedResidentId || !certType) {
+        setCanPrint(false);
+        setCheckingPermission(false);
+        return;
+      }
+
+      try {
+        // SuperAdmin can always print
+        if (myRole === "SuperAdmin") {
+          setCanPrint(true);
+          setCheckingPermission(false);
+          return;
+        }
+
+
+        const res = await api.get(
+          `/can-print/${selectedResidentId}/${certType}`
+        );
+
+
+        setCanPrint(res.data.allowed === true);
+      } catch (err) {
+        setCanPrint(false);
+      } finally {
+        setCheckingPermission(false);
+      }
+    };
+
+    checkPermission();
+  }, [selectedResidentId, certType, myRole]);
+
+
+
+  const handleGeneratePdfSuperAdmin = async () => {
+    await generatePdf();
+  };
+
+  const handleGeneratePdfUser = async () => {
+    if (!canPrint) {
+      alert("Your request is not approved or already expired.");
+      return;
+    }
+
+    await generatePdf();
+  };
+
+  const generatePdf = async () => {
+    if (!previewRef.current) {
+      alert("Certificate preview not ready");
+      return;
+    }
+
+    const el = previewRef.current;
+
+    await new Promise(r => setTimeout(r, 300));
+
+    const canvas = await html2canvas(el, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: "#ffffff",
+    });
+
+    const imgData = canvas.toDataURL("image/png");
+    const pdf = new jsPDF("p", "mm", "a4");
+
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+    pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+    pdf.save("Barangay_Certificate.pdf");
+  };
+
+  const checkIfCanPrint = async () => {
+    try {
+      const res = await axios.get(
+        `/api/can-print/${residentId}/${selectedCertificate}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!res.data.allowed) {
+        setError("Certificate not ready");
+        return false;
+      }
+
+      return true;
+    } catch (err) {
+      console.error(err);
+      setError("Certificate not ready");
+      return false;
+    }
+  };
+
+  const handlePrint = async () => {
+    setError("");
+
+    const canPrint = await checkIfCanPrint();
+    if (!canPrint) return;
+
+    // Fetch template ONLY for this certificate
+    const res = await axios.get(
+      `/api/certificate-templates/${selectedCertificate}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    setTemplate(res.data);
+    setOpenPrint(true); // or window.print()
+  };
+
+
+
+  useEffect(() => {
+    if (selectedResident) {
+      setResidentAddress(selectedResident.address || "");
+    } else {
+      setResidentAddress("");
+    }
+  }, [selectedResident]);
+
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: "",
+    severity: "info",
+  });
+
+  const showSnackbar = (message, severity = "info") => {
+    setSnackbar({ open: true, message, severity });
+  };
+
+
 
 
   const [editorOpen, setEditorOpen] = useState(false);
@@ -506,10 +590,55 @@ const CertificatesPage = () => {
   ]);
 
 
-  const handleBodyEdit = (html) => {
-    setIsManuallyEdited(true);
-    setCertificateBody(html);
+  const [requestStatus, setRequestStatus] = useState(null);
+
+  const [selectedCertificateType, setSelectedCertificateType] = useState("");
+
+  const requestCertificate = async () => {
+    try {
+      if (!selectedResidentId) {
+        showSnackbar("Please select a resident first");
+        return;
+      }
+
+      if (!certType) {
+        showSnackbar("Please select a certificate type");
+        return;
+      }
+
+      // Optional: label for admin UI (NOT sent to backend)
+      let requestTypeLabel =
+        CERTIFICATE_TYPES.find(c => c.value === certType)?.label;
+
+      if (subtitleType) {
+        const subtitleLabel =
+          CERTIFICATE_SUBTITLES.find(s => s.value === subtitleType)?.label;
+        requestTypeLabel += ` ${subtitleLabel}`;
+      }
+
+
+      if (certType === "custom" && customCertificateName) {
+        requestTypeLabel = customCertificateName;
+      }
+
+      // ✅ BACKEND NEEDS ONLY THIS
+      await api.post("/print-requests", {
+        resident_id: selectedResidentId,
+        request_type: certType
+      });
+
+      showSnackbar("Certificate request submitted. Waiting for approval.");
+      setRequestStatus("pending");
+
+    } catch (error) {
+      console.error(error);
+      showSnackbar(
+        error.response?.data?.message ||
+        "Failed to submit request"
+      );
+    }
   };
+
 
 
   const generateDefaultCertificateBody = () => {
@@ -541,32 +670,20 @@ const CertificatesPage = () => {
   `;
   };
 
-const [templateId, setTemplateId] = useState(null);
+  const [templateId, setTemplateId] = useState(null);
 
-useEffect(() => {
-  const loadTemplate = async () => {
-    const res = await api.get("/certificate-templates/INDIGENCY");
+  useEffect(() => {
+    const loadTemplate = async () => {
+      const res = await api.get("/certificate-templates/INDIGENCY");
 
-    console.log("TEMPLATE:", res.data);
+      console.log("TEMPLATE:", res.data);
 
-    setTemplateId(res.data.template_id); // 🔥 REQUIRED
-    setCertificateBody(res.data.body_html);
-  };
+      setTemplateId(res.data.template_id); // 🔥 REQUIRED
+      setCertificateBody(res.data.body_html);
+    };
 
-  loadTemplate();
-}, []);
-
-
- const saveTemplate = async () => {
-  console.log("SAVE CLICKED", templateId);
-
-  await api.put(`/certificate-templates/${templateId}`, {
-    body_html: certificateBody,
-  });
-
-  alert("SAVED");
-};
-
+    loadTemplate();
+  }, []);
 
 
 
@@ -575,10 +692,6 @@ useEffect(() => {
     setEditorOpen(true);
   };
 
-  const handleEditorChange = (html) => {
-    setIsManuallyEdited(true);
-    setCertificateBody(html);
-  };
 
 
 
@@ -688,58 +801,9 @@ useEffect(() => {
   );
 
 
-  const editorToolbar = [
-    [{ size: [] }],
-    ["bold", "italic", "underline"],
-    [{ color: [] }],
-    [{ align: [] }],
-    ["clean"],
-  ];
-
-  const CertificateEditorDialog = (
-    <Modal open={editorOpen} onClose={() => setEditorOpen(false)}>
-      <Box
-        sx={{
-          position: "absolute",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-          width: "70%",
-          bgcolor: "white",
-          p: 3,
-          borderRadius: 2,
-        }}
-      >
-        <Typography variant="h6" mb={2}>
-          Edit Certificate Content
-        </Typography>
-
-        <ReactQuill
-          value={certificateBody}
-          onChange={(html) => {
-            setIsManuallyEdited(true);
-            setCertificateBody(html);
-          }}
-
-          modules={{ toolbar: editorToolbar }}
-          style={{ height: "300px", marginBottom: "40px" }}
-        />
-
-        <Box sx={{ textAlign: "right", mt: 2 }}>
-          <Button variant="contained" onClick={saveTemplate}>
-            Save
-          </Button>
-
-        </Box>
-      </Box>
-    </Modal>
-  );
-
 
 
   return (
-
-
 
 
     <Box sx={{ height: "calc(200vh - 150px)", overflowY: "auto" }}>
@@ -883,11 +947,9 @@ useEffect(() => {
                   setCertType(value);
 
                   if (value === "barangay_certificate") {
-                    // 🔒 Auto-assign RA 11261
                     setSubtitleType("ra_11261");
                     setCustomSubtitle("");
                   } else {
-                    // reset subtitle for other certs
                     setSubtitleType("");
                     setCustomSubtitle("");
                   }
@@ -896,9 +958,9 @@ useEffect(() => {
                     setCustomCert("");
                   }
                 }}
-
                 fullWidth
               >
+
                 {CERTIFICATE_TYPES.map((c) => (
                   <MenuItem key={c.value} value={c.value}>
                     {c.label}
@@ -1076,6 +1138,7 @@ useEffect(() => {
                   <TextField
                     label="Residing At"
                     placeholder={selectedResident?.address || "Complete Address"}
+
                     value={minorAddress}
                     onChange={(e) => setMinorAddress(e.target.value)}
                     fullWidth
@@ -1295,14 +1358,50 @@ useEffect(() => {
 
 
           </Grid>
-          <Button
-            variant="contained"
-            fullWidth
-            sx={{ mt: 3, py: 1.5, width: "250px" }}
-            onClick={handleGeneratePdf}
-          >
-            Generate PDF
-          </Button>
+          {myRole === "User" && (
+            <>
+              {checkingPermission ? (
+                <Button
+                  variant="contained"
+                  disabled
+                  sx={{ mt: 3, py: 1.5, width: "260px" }}
+                >
+                  Checking permission...
+                </Button>
+              ) : !canPrint ? (
+                <Button
+                  variant="contained"
+                  color="primary"
+                  sx={{ mt: 3, py: 1.5, width: "260px" }}
+                  onClick={requestCertificate}
+                >
+                  Request Certificate
+                </Button>
+              ) : (
+                <Button
+                  variant="contained"
+                  onClick={handleGeneratePdfUser}
+                  sx={{ mt: 3, py: 1.5, width: "260px" }}
+                >
+                  Generate PDF
+                </Button>
+              )}
+            </>
+          )}
+
+          {myRole === "SuperAdmin" && (
+            <Button
+              variant="contained"
+              color="success"
+              sx={{ mt: 3, py: 1.5, width: "260px" }}
+              onClick={handleGeneratePdfSuperAdmin}
+            >
+              Generate PDF
+            </Button>
+          )}
+
+
+
 
           <Button
             variant="contained"
@@ -2035,6 +2134,7 @@ useEffect(() => {
                       </>
                     ) : (
                       <Box
+                        ref={printRef}
                         sx={{
                           mt: 2,
                           fontSize: "19px",
@@ -3343,31 +3443,115 @@ useEffect(() => {
         </Box>
       </div>
 
-      <Dialog open={editorOpen} onClose={() => setEditorOpen(false)} maxWidth="md" fullWidth>
-        <Box sx={{ p: 3 }}>
-          <Typography variant="h6" mb={2}>
+      <Dialog
+        open={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: 3,
+            boxShadow: 10,
+          },
+        }}
+      >
+        {/* HEADER */}
+        <Box
+          sx={{
+            px: 3,
+            py: 2,
+            borderBottom: "1px solid #ddd",
+            backgroundColor: "#f5f7fa",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Typography
+            variant="h6"
+            sx={{
+              fontWeight: "bold",
+              fontFamily: "Times New Roman",
+            }}
+          >
             Edit Certificate Content
           </Typography>
 
-          <ReactQuill
-            theme="snow"
-            value={certificateBody}
-            onChange={(html) => {
-              setIsManuallyEdited(true);
-              setCertificateBody(html);
-            }}
-            style={{ height: 300, marginBottom: 40 }}
-          />
-
-          <Box textAlign="right">
-            <Button variant="contained" onClick={() => setEditorOpen(false)}>
-              Save
-            </Button>
-          </Box>
+          <IconButton onClick={() => setEditorOpen(false)}>
+            <CloseIcon />
+          </IconButton>
         </Box>
+
+        {/* BODY */}
+        <DialogContent sx={{ px: 3, pt: 3 }}>
+          <Box
+            sx={{
+              border: "1px solid #ccc",
+              borderRadius: 2,
+              overflow: "hidden",
+            }}
+          >
+            <ReactQuill
+              theme="snow"
+              value={certificateBody}
+              onChange={(html) => {
+                setIsManuallyEdited(true);
+                setCertificateBody(html);
+              }}
+              style={{
+                height: 420,
+                backgroundColor: "#ffffff",
+              }}
+            />
+          </Box>
+        </DialogContent>
+
+        {/* FOOTER ACTIONS */}
+        <DialogActions
+          sx={{
+            px: 3,
+            py: 2,
+            borderTop: "1px solid #ddd",
+            backgroundColor: "#f5f7fa",
+          }}
+        >
+          <Button
+            variant="outlined"
+            color="inherit"
+            onClick={() => setEditorOpen(false)}
+            sx={{ fontWeight: "bold" }}
+          >
+            Cancel
+          </Button>
+
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => setEditorOpen(false)}
+            sx={{
+              fontWeight: "bold",
+              px: 4,
+            }}
+          >
+            Save Changes
+          </Button>
+        </DialogActions>
       </Dialog>
 
-
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar({ ...snackbar, open: false })}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => setSnackbar({ ...snackbar, open: false })}
+          severity={snackbar.severity}
+          sx={{ width: '100%' }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
 
     </Box >
 

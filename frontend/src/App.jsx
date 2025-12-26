@@ -30,6 +30,7 @@ import {
 import { CalendarMonth as CalendarIcon } from "@mui/icons-material";
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 
+
 // ========== Sidebar Items ==============
 import Dashboard from "./pages/Dashboard";
 import CertificatesPage from "./pages/CertificatesPage";
@@ -415,14 +416,14 @@ export default function App() {
                 src={
                   user?.profile_image
                     ? `${API_BASE_URL}${user.profile_image}`
-                    : "https://placehold.co/120x120"
+                    : "https://placehold.co/110x110"
                 }
                 alt="profile"
                 style={{
                   borderRadius: "50%",
                   border: "solid black 3px",
-                  width: sidebarWidth <= 120 ? 60 : 110,
-                  height: sidebarWidth <= 120 ? 60 : 110,
+                  width: sidebarWidth <= 110 ? 60 : 110,
+                  height: sidebarWidth <= 110 ? 60 : 110,
                   objectFit: "cover",
                   transition: "all 0.25s ease",
                 }}

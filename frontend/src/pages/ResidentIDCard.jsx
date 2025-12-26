@@ -333,7 +333,7 @@ const ResidentIDCard = ({ resident }) => {
                             </Box>
 
                             {/* NAME UNDER IMAGE */}
-                            <Typography sx={{ fontSize: "9px", fontWeight: "bold", mt: 0.5 }}>
+                            <Typography sx={{ fontSize: "8px", fontWeight: "bold", mt: 0.5 }}>
                                 {captainName || "P/B MANUEL R. CALLANTA"}
                             </Typography>
                             <Typography sx={{ fontSize: "8px" }}>

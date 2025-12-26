@@ -561,6 +561,7 @@ const ServicesPage = () => {
   };
 
 const [myRole, setMyRole] = useState("");
+const [myData, setMyData] = useState(null);
 
 useEffect(() => {
     const fetchMyRole = async () => {

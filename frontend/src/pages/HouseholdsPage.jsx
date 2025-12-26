@@ -190,6 +190,7 @@ const HouseholdsPage = () => {
   };
 
 const [myRole, setMyRole] = useState("");
+const [myData, setMyData] = useState(null);
 
 useEffect(() => {
     const fetchMyRole = async () => {

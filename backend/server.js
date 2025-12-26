@@ -881,8 +881,8 @@ app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (
     } = req.body;
 
     const profile_picture = req.file
-    ? `/uploads/profile_pictures/${req.file.filename}`
-    : req.body.profile_picture;
+      ? `/uploads/profile_pictures/${req.file.filename}`
+      : req.body.profile_picture;
 
     await query(
       `UPDATE residents
@@ -1798,20 +1798,6 @@ app.post("/api/user/otp-setting", verifyToken, async (req, res) => {
 
 
 
-app.post("/api/request-print", verifyToken, async (req, res) => {
-  const { resident_id } = req.body;
-
-  await pool.query(
-    `INSERT INTO print_requests (resident_id, requested_by, status)
-     VALUES (?, ?, 'pending')`,
-    [resident_id, req.user.id]
-  );
-
-  res.json({ message: "Request submitted successfully" });
-});
-
-
-
 
 
 const sendMail = async (to, subject, text) => {
@@ -1832,36 +1818,72 @@ const sendMail = async (to, subject, text) => {
 };
 
 app.get("/api/admin/print-requests/pending", verifyToken, async (req, res) => {
-  try {
-    const rows = await query(`
-      SELECT 
-        pr.id,
-        r.first_name,
-        r.last_name,
-        u.full_name AS requester_name
-      FROM print_requests pr
-      JOIN residents r ON r.id = pr.resident_id
-      JOIN users u ON u.id = pr.requested_by
-      WHERE pr.status = 'pending'
-      ORDER BY pr.created_at DESC
-    `);
+  const rows = await query(`
+    SELECT pr.id,
+           pr.request_type,
+           r.first_name,
+           r.last_name,
+           u.full_name AS requester_name
+    FROM print_requests pr
+    JOIN residents r ON r.id = pr.resident_id
+    JOIN users u ON u.id = pr.requested_by
+    WHERE pr.status = 'pending'
+    ORDER BY pr.created_at DESC
+  `);
 
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ message: "Failed to fetch pending" });
-  }
+  res.json(rows);
 });
+
+
+
+app.get(
+  "/api/can-print/:resident_id/:request_type",
+  verifyToken,
+  async (req, res) => {
+    const { resident_id, request_type } = req.params;
+
+    const [[row]] = await pool.query(
+      `SELECT id, expires_at, printed_at
+       FROM print_requests
+       WHERE resident_id = ?
+         AND request_type = ?
+         AND status = 'approved'
+         AND expires_at > NOW()
+       ORDER BY approved_at DESC
+       LIMIT 1`,
+      [resident_id, request_type]
+    );
+
+    if (!row) {
+      return res.json({ allowed: false });
+    }
+
+    res.json({
+      allowed: true,
+      expires_at: row.expires_at,
+    });
+  }
+);
+
+
+
 
 app.get("/api/admin/print-requests/approved", verifyToken, async (req, res) => {
   try {
     const rows = await query(`
       SELECT 
         pr.id,
+        pr.resident_id,
         r.first_name,
         r.last_name,
         u.full_name AS requester_name,
+        pr.request_type,
         pr.approved_at,
-        DATEDIFF(pr.expires_at, CURDATE()) AS days_left
+        CASE
+          WHEN pr.expires_at IS NULL THEN NULL
+          WHEN pr.expires_at < CURDATE() THEN 0
+          ELSE DATEDIFF(pr.expires_at, CURDATE())
+        END AS days_left
       FROM print_requests pr
       JOIN residents r ON r.id = pr.resident_id
       JOIN users u ON u.id = pr.requested_by
@@ -1870,32 +1892,31 @@ app.get("/api/admin/print-requests/approved", verifyToken, async (req, res) => {
     `);
 
     res.json(rows);
-  } catch {
-    res.status(500).json({ message: "Failed to fetch approved history" });
+  } catch (err) {
+    console.error("Fetch approved error:", err);
+    res.status(500).json({ message: "Failed to fetch approved requests" });
   }
 });
+
+
 
 app.get("/api/admin/print-requests/rejected", verifyToken, async (req, res) => {
-  try {
-    const rows = await query(`
-      SELECT 
-        pr.id,
-        r.first_name,
-        r.last_name,
-        u.full_name AS requester_name,
-        pr.approved_at
-      FROM print_requests pr
-      JOIN residents r ON r.id = pr.resident_id
-      JOIN users u ON u.id = pr.requested_by
-      WHERE pr.status = 'rejected'
-      ORDER BY pr.approved_at DESC
-    `);
+  const rows = await query(`
+    SELECT pr.id,
+           pr.request_type,
+           r.first_name,
+           r.last_name,
+           u.full_name AS requester_name
+    FROM print_requests pr
+    JOIN residents r ON r.id = pr.resident_id
+    JOIN users u ON u.id = pr.requested_by
+    WHERE pr.status = 'rejected'
+    ORDER BY pr.created_at DESC
+  `);
 
-    res.json(rows);
-  } catch {
-    res.status(500).json({ message: "Failed to fetch rejected history" });
-  }
+  res.json(rows);
 });
+
 
 app.delete("/api/admin/print-requests/approved", verifyToken, async (req, res) => {
   if (req.user.role !== "SuperAdmin")
@@ -2049,25 +2070,6 @@ app.get("/api/admin/print-requests", verifyToken, async (req, res) => {
   }
 });
 
-app.get("/api/can-print/:resident_id", verifyToken, async (req, res) => {
-  const { resident_id } = req.params;
-
-  const [[row]] = await pool.query(
-    `SELECT *
-     FROM print_requests
-     WHERE resident_id = ?
-       AND requested_by = ?
-       AND status = 'approved'
-       AND expires_at > NOW()`,
-    [resident_id, req.user.id]
-  );
-
-  if (!row) {
-    return res.json({ allowed: false });
-  }
-
-  res.json({ allowed: true, expires_at: row.expires_at });
-});
 
 // ===================== CERTIFICATE TEMPLATES =====================
 
@@ -2136,6 +2138,50 @@ app.put("/api/certificate-templates/:id", verifyToken, async (req, res) => {
   console.log("AFFECTED ROWS:", result.affectedRows);
 
   res.json({ affectedRows: result.affectedRows });
+});
+
+// ===================== PRINT REQUESTS =====================
+app.post("/api/print-requests", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== "User") {
+      return res.status(403).json({ message: "Only User can request printing" });
+    }
+
+    const { resident_id, request_type } = req.body;
+
+    if (!resident_id || typeof request_type !== "string") {
+      return res.status(400).json({
+        message: "resident_id and valid request_type are required"
+      });
+    }
+
+    const existing = await query(
+      `SELECT id FROM print_requests
+       WHERE resident_id = ?
+         AND request_type = ?
+         AND status IN ('pending','approved')
+         AND (expires_at IS NULL OR expires_at > NOW())`,
+      [resident_id, request_type]
+    );
+
+    if (existing.length) {
+      return res.status(409).json({
+        message: "There is already an active request for this certificate"
+      });
+    }
+
+    await query(
+      `INSERT INTO print_requests
+       (resident_id, request_type, requested_by, status, created_at)
+       VALUES (?, ?, ?, 'pending', NOW())`,
+      [resident_id, request_type, req.user.id]
+    );
+
+    res.json({ message: "Request submitted successfully" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to submit request" });
+  }
 });
 
 

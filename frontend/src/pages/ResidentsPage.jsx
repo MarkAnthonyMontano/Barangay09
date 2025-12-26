@@ -90,29 +90,27 @@ const ResidentsPage = () => {
   const [printStatus, setPrintStatus] = useState({});
 
 
+  const [checking, setChecking] = useState({});
 
 
-  const checkPrintStatus = async (residentId) => {
-    const res = await api.get(`/can-print/${residentId}`);
 
-    setPrintStatus(prev => ({
-      ...prev,
-      [residentId]: res.data
-    }));
-  };
 
 
   const sendPrintRequest = async (residentId) => {
     try {
-      await api.post("/request-print", { resident_id: residentId });
+      await api.post("/print-requests", {
+        resident_id: residentId,
+        request_type: "barangay_id", // ✅ FIXED
+      });
 
-      showSnackbar("Request sent to SuperAdmin!", "success");
-    } catch {
-      showSnackbar("Failed to send request", "error");
+      showSnackbar("Barangay ID print request sent!", "success");
+    } catch (error) {
+      showSnackbar(
+        error.response?.data?.message || "Failed to send request",
+        "error"
+      );
     }
   };
-
-
 
   const [snackbar, setSnackbar] = useState({
     open: false,
@@ -389,6 +387,7 @@ const ResidentsPage = () => {
   };
 
   const [myRole, setMyRole] = useState("");
+  const [myData, setMyData] = useState(null);
 
   useEffect(() => {
     const fetchMyRole = async () => {
@@ -405,6 +404,68 @@ const ResidentsPage = () => {
 
     fetchMyRole();
   }, []);
+
+  const [approvedRequests, setApprovedRequests] = useState({});
+
+  const fetchApprovedPrintRequests = async () => {
+    try {
+      const res = await api.get("/admin/print-requests/approved");
+
+
+      const mapped = {};
+      res.data.forEach((r) => {
+        mapped[r.resident_id] = r;
+      });
+
+      setApprovedRequests(mapped);
+    } catch (err) {
+      console.error("Failed to load approved requests", err);
+    }
+  };
+
+  useEffect(() => {
+    if (myRole === "User") {
+      fetchApprovedPrintRequests();
+    }
+  }, [myRole]);
+
+
+  useEffect(() => {
+    if (myRole !== "User") return;
+
+    residents.forEach(async (r) => {
+      try {
+        const res = await api.get(`/can-print/${r.id}/barangay_id`);
+
+        setPrintStatus(prev => ({
+          ...prev,
+          [r.id]: res.data
+        }));
+      } catch (err) {
+        console.error(err);
+      }
+    });
+  }, [residents, myRole]);
+
+
+  // // 🔒 Disable right-click
+  // document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // // 🔒 Block DevTools shortcuts + Ctrl+P silently
+  // document.addEventListener('keydown', (e) => {
+  //   const isBlockedKey =
+  //     e.key === 'F12' || // DevTools
+  //     e.key === 'F11' || // Fullscreen
+  //     (e.ctrlKey && e.shiftKey && (e.key.toLowerCase() === 'i' || e.key.toLowerCase() === 'j')) || // Ctrl+Shift+I/J
+  //     (e.ctrlKey && e.key.toLowerCase() === 'u') || // Ctrl+U (View Source)
+  //     (e.ctrlKey && e.key.toLowerCase() === 'p');   // Ctrl+P (Print)
+
+  //   if (isBlockedKey) {
+  //     e.preventDefault();
+  //     e.stopPropagation();
+  //   }
+  // });
+
 
   return (
     <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
@@ -851,22 +912,27 @@ const ResidentsPage = () => {
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{r.fullname_emergency || ''}</TableCell>
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{r.contact_no_emergency || ''}</TableCell>
                     <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{Number(r.status) === 1 ? "Alive" : "Deceased"}</TableCell>
-                    <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }} align="center">
+                    <TableCell
+                      align="center"
+                      sx={{
+                        border: "2px solid black",
+                        verticalAlign: "top",
+                        px: 1,
+                      }}
+                    >
+                      {/* VIEW BUTTON */}
                       <Button
                         variant="contained"
                         size="small"
-                        sx={{ width: "80px", mb: 1 }}
+                        color="primary"
+                        sx={{ width: 90, mb: 1, fontWeight: "bold" }}
                         onClick={async () => {
-
-                          // ONLY SUPERADMIN can bypass approval
                           if (myRole === "SuperAdmin") {
                             setPreview(r);
                             return;
                           }
 
-                          // Everyone else MUST be approved first (Admin & User)
-                          const res = await api.get(`/can-print/${r.id}`);
-
+                          const res = await api.get(`/can-print/${r.id}/barangay_id`);
 
                           if (res.data.allowed) {
                             setPreview(r);
@@ -874,53 +940,80 @@ const ResidentsPage = () => {
                             showSnackbar("Request is NOT approved yet!", "error");
                           }
                         }}
-
                       >
                         View ID
                       </Button>
 
-
-                      {/* USER REQUEST AREA */}
+                      {/* USER AREA */}
                       {myRole === "User" && (
-                        <>
+                        <Box
+                          sx={{
+                            border: "1px solid #ddd",
+                            borderRadius: 1,
+                            p: 1,
+                            mb: 1,
+                            backgroundColor: "#f9f9f9",
+                          }}
+                        >
+                          {/* REQUEST */}
                           <Button
                             size="small"
-                            sx={{ backgroundColor: "orange", color: "white", width: "80px", mb: 1 }}
+                            variant="contained"
+                            color="warning"
+                            fullWidth
+                            sx={{ mb: 0.5, fontWeight: "bold" }}
+                            disabled={printStatus[r.id]?.allowed}
                             onClick={() => sendPrintRequest(r.id)}
                           >
                             Request
                           </Button>
 
-                          <Button
-                            size="small"
-                            sx={{ backgroundColor: "blue", color: "white", width: "80px" }}
-                            onClick={() => checkPrintStatus(r.id)}
-                          >
-                            Check
-                          </Button>
+                       {approvedRequests[r.id] && (() => {
+  const req = approvedRequests[r.id];
+  const expires = new Date(req.approved_at);
+  expires.setDate(expires.getDate() + 7); // 7-day validity
 
-                          {printStatus[r.id]?.allowed ? (
-                            <Typography color="green" fontSize={12}>
-                              Approved — Valid Until: {new Date(printStatus[r.id].expires_at).toLocaleDateString()}
-                            </Typography>
-                          ) : (
-                            <Typography color="red" fontSize={12}>
-                              Not Approved Yet
-                            </Typography>
-                          )}
-                        </>
+  return (
+    <Typography
+      variant="caption"
+      sx={{
+        color: req.days_left > 0 ? "green" : "red",
+        fontWeight: "bold",
+        display: "block",
+        mt: 0.5,
+      }}
+    >
+      ✔ Approved
+      <br />
+      Valid until:{" "}
+      {expires.toLocaleDateString("en-PH")}
+      <br />
+      {req.days_left > 0
+        ? `Days left: ${req.days_left}`
+        : "Expired"}
+    </Typography>
+  );
+})()}
+
+
+
+                        </Box>
                       )}
 
-                      {/* EDIT BUTTON */}
+
+                      {/* EDIT */}
                       <Button
                         size="small"
+                        variant="contained"
+                        color="success"
                         disabled={myRole === "User"}
-                        sx={{ backgroundColor: "green", color: "white", width: "80px" }}
+                        sx={{ width: 90, fontWeight: "bold" }}
                         onClick={() => handleEditClick(r)}
                       >
-                        EDIT
+                        Edit
                       </Button>
                     </TableCell>
+
                   </TableRow>
                 ))}
               </TableBody>
